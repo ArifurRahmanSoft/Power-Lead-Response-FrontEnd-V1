@@ -1,0 +1,292 @@
+<header class="dashboard-header">
+  <div class="dashboard-title">
+    <p class="eyebrow">Clinic operations</p>
+    <h1>Dashboard</h1>
+    @if (data(); as dashboard) {
+      <p>{{ dashboard.context.scope_description }}</p>
+    }
+  </div>
+
+  <form class="dashboard-controls" [formGroup]="filters" (ngSubmit)="applyFilters()">
+    <label>
+      <span>Period</span>
+      <select formControlName="preset" (change)="selectPreset()">
+        @for (preset of presets; track preset.value) {
+          <option [value]="preset.value">{{ preset.label }}</option>
+        }
+      </select>
+    </label>
+    @if (filters.controls.preset.value === 'custom') {
+      <label>
+        <span>From</span>
+        <input type="date" formControlName="dateFrom" />
+      </label>
+      <label>
+        <span>To</span>
+        <input type="date" formControlName="dateTo" />
+      </label>
+    } @else {
+      <span class="date-range-summary">
+        {{ filters.controls.dateFrom.value }} — {{ filters.controls.dateTo.value }}
+      </span>
+    }
+    @if (scopes().length > 1) {
+      <label>
+        <span>Scope</span>
+        <select formControlName="scope">
+          @for (scope of scopes(); track scope) {
+            <option [value]="scope">{{ scope === 'team' ? 'Team' : 'My records' }}</option>
+          }
+        </select>
+      </label>
+    }
+    <button class="secondary-action" type="submit">Apply</button>
+    <button class="refresh-action" type="button" [disabled]="refreshing()" (click)="refresh()">
+      {{ refreshing() ? 'Refreshing…' : 'Refresh' }}
+    </button>
+  </form>
+</header>
+
+@if (formError()) {
+  <p class="dashboard-message error" role="alert">{{ formError() }}</p>
+}
+
+@if (data(); as dashboard) {
+  <div class="dashboard-meta">
+    <span
+      >Clinic timezone: <strong>{{ dashboard.context.timezone }}</strong></span
+    >
+    <span>Last updated: {{ formatInstant(dashboard.context.calculated_at) }}</span>
+  </div>
+}
+
+@if (loading()) {
+  <section class="dashboard-state" aria-live="polite">Loading Dashboard…</section>
+} @else if (error()) {
+  <section class="dashboard-state dashboard-error" role="alert">
+    <strong>Dashboard unavailable</strong>
+    <p>{{ error() }}</p>
+    @if (canConfigureTimezone() && error().includes('timezone')) {
+      <a routerLink="/settings/date-time">Configure clinic timezone</a>
+    }
+    <button type="button" (click)="refresh()">Try again</button>
+  </section>
+} @else if (data(); as dashboard) {
+  <main class="dashboard-content">
+    <section class="headline-section" aria-labelledby="headline-heading">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">{{ headlineScopeLabel() }}</p>
+          <h2 id="headline-heading">All-time overview</h2>
+        </div>
+        <p>Complete record totals; independent of the selected date range.</p>
+      </div>
+      <div class="headline-grid">
+        <article class="metric-card headline-card">
+          <span>Total Leads</span>
+          <strong>{{ headlineCount(headlineMetrics()?.total_leads) }}</strong>
+          <small>Leads</small>
+          @if (headlineUnavailable(headlineMetrics()?.total_leads); as message) {
+            <p>{{ message }}</p>
+          }
+        </article>
+        <article class="metric-card headline-card">
+          <span>Total Patients</span>
+          <strong>{{ headlineCount(headlineMetrics()?.total_patients) }}</strong>
+          <small>Patients</small>
+          @if (headlineUnavailable(headlineMetrics()?.total_patients); as message) {
+            <p>{{ message }}</p>
+          }
+        </article>
+        <article class="metric-card headline-card">
+          <span>Lead &rarr; Patient Conversion</span>
+          <strong>{{ headlinePercentage(headlineMetrics()?.lead_to_patient_percentage) }}</strong>
+          <small>Percent</small>
+          @if (conversionSupport(headlineMetrics()); as support) {
+            <p class="conversion-support">{{ support }}</p>
+          } @else if (
+            headlineUnavailable(headlineMetrics()?.lead_to_patient_percentage);
+            as message
+          ) {
+            <p>{{ message }}</p>
+          }
+        </article>
+      </div>
+    </section>
+
+    <section aria-labelledby="attention-heading">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">Live workload</p>
+          <h2 id="attention-heading">Needs Attention — Current</h2>
+        </div>
+        <p>
+          Independent current counts; they are not unique Leads and do not follow the date range.
+        </p>
+      </div>
+      <div class="attention-grid">
+        @for (view of currentMetrics(); track view.code) {
+          <article
+            class="metric-card"
+            [class.warning]="view.code.includes('overdue') || view.code.includes('unresolved')"
+          >
+            <span>{{ view.label }}</span>
+            <strong>{{ metricValue(view.metric) }}</strong>
+            <small>{{ view.metric?.unit || 'Unavailable' }}</small>
+            @if (metricUnavailable(view.metric)) {
+              <p>{{ metricUnavailable(view.metric) }}</p>
+            }
+            @if (metricLink(view); as link) {
+              <a [routerLink]="link.commands" [queryParams]="link.queryParams"
+                >View matching records</a
+              >
+            }
+          </article>
+        }
+      </div>
+    </section>
+
+    <section aria-labelledby="activity-heading">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">Selected dates</p>
+          <h2 id="activity-heading">Activity in selected period</h2>
+        </div>
+        <p>Event counts with different meanings; this is not a sequential conversion funnel.</p>
+      </div>
+      <div class="activity-grid">
+        @for (view of periodMetrics(); track view.code) {
+          <article class="metric-card period-card">
+            <span>{{ view.label }}</span>
+            <strong>{{ metricValue(view.metric) }}</strong>
+            <small>{{ view.metric?.unit || 'Unavailable' }}</small>
+            @if (metricUnavailable(view.metric)) {
+              <p>{{ metricUnavailable(view.metric) }}</p>
+            }
+          </article>
+        }
+      </div>
+    </section>
+
+    <section class="chart-grid" aria-label="Dashboard charts">
+      <article class="dashboard-panel chart-panel">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">{{ trend()?.bucket_granularity || 'Period' }} buckets</p>
+            <h2>{{ trend()?.label || 'Leads received trend' }}</h2>
+          </div>
+        </div>
+        @if (trend()?.items?.length) {
+          <div class="trend-chart" role="img" [attr.aria-label]="trend()?.definition">
+            @for (item of trend()!.items; track item.bucket) {
+              <div class="trend-column">
+                <span class="trend-value">{{ item.count }}</span>
+                <span
+                  class="trend-bar"
+                  [style.height.%]="barHeight(item.count, trendMaximum())"
+                ></span>
+                <small>{{ item.bucket }}</small>
+              </div>
+            }
+          </div>
+        } @else {
+          <p class="panel-empty">No received Leads in this period.</p>
+        }
+        <p class="chart-description">{{ trend()?.definition }}</p>
+      </article>
+
+      <article class="dashboard-panel chart-panel">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">Current snapshot</p>
+            <h2>{{ positions()?.label || 'Active Lead positions' }}</h2>
+          </div>
+        </div>
+        @if (positions()?.items?.length) {
+          <div class="position-chart" role="img" [attr.aria-label]="positions()?.definition">
+            @for (item of positions()!.items; track item.position_code) {
+              <div class="position-row">
+                <span>{{ label(item.position_code) }}</span>
+                <div><i [style.width.%]="positionWidth(item.count, positionMaximum())"></i></div>
+                <strong>{{ item.count }}</strong>
+              </div>
+            }
+          </div>
+        } @else {
+          <p class="panel-empty">No active Lead positions are available.</p>
+        }
+        <p class="chart-description">{{ positions()?.definition }}</p>
+      </article>
+    </section>
+
+    <section class="list-grid" aria-label="Operational lists">
+      <article class="dashboard-panel list-panel">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">Up to five</p>
+            <h2>{{ overdueFollowUps()?.label || 'Overdue Follow-ups' }}</h2>
+          </div>
+          @if (listLink('overdue_follow_ups'); as link) {
+            <a [routerLink]="link.commands" [queryParams]="link.queryParams">View all</a>
+          }
+        </div>
+        @if (overdueFollowUps()?.items?.length) {
+          <ul class="operations-list">
+            @for (item of firstFive(overdueFollowUps()!.items); track item.task_id) {
+              <li>
+                <div>
+                  <strong>{{ item.lead_name }}</strong>
+                  <span>{{ item.tracking_id }} · {{ item.assigned_staff.label }}</span>
+                </div>
+                <time [attr.datetime]="item.due_at">{{ formatInstant(item.due_at) }}</time>
+              </li>
+            }
+          </ul>
+        } @else {
+          <p class="panel-empty">No overdue Follow-ups in the current scope.</p>
+        }
+      </article>
+
+      <article class="dashboard-panel list-panel">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">Up to five</p>
+            <h2>{{ todayBookings()?.label || "Today's bookings" }}</h2>
+          </div>
+        </div>
+        @if (todayBookings()?.items?.length) {
+          <ul class="operations-list">
+            @for (item of firstFive(todayBookings()!.items); track item.booking_id) {
+              <li>
+                <div>
+                  <strong>{{ item.lead_name }}</strong>
+                  <span>{{ item.tracking_id }} · {{ item.responsible_staff.label }}</span>
+                </div>
+                <time [attr.datetime]="item.scheduled_at">{{
+                  formatInstant(item.scheduled_at)
+                }}</time>
+              </li>
+            }
+          </ul>
+          <p class="list-note">
+            The general Today bookings view can include resolved visits, so no mismatched drill-down
+            is shown.
+          </p>
+        } @else {
+          <p class="panel-empty">No active bookings scheduled for today.</p>
+        }
+      </article>
+    </section>
+
+    @if (dashboard.data_quality.length) {
+      <details class="data-quality">
+        <summary>Data quality notes ({{ dashboard.data_quality.length }})</summary>
+        <ul>
+          @for (notice of dashboard.data_quality; track notice.code) {
+            <li>{{ notice.message }}</li>
+          }
+        </ul>
+      </details>
+    }
+  </main>
+}

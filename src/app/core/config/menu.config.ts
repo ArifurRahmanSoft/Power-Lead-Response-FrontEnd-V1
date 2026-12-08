@@ -1,16 +1,20 @@
 import { PermissionKey, PERMISSIONS, WorkspaceRole } from '../models/auth.models';
 
 export interface MenuItem {
+  key?: string;
   label: string;
   path: string;
   icon: string;
+  exact?: boolean;
   requiredPermissions: PermissionKey[];
+  requiredAnyPermissions?: PermissionKey[];
   permissionMatch?: 'all' | 'any';
   roleLabels?: Partial<Record<WorkspaceRole, string>>;
   children?: readonly MenuChildItem[];
 }
 
 export interface MenuChildItem {
+  key?: string;
   label: string;
   path: string;
   requiredPermissions: PermissionKey[];
@@ -20,10 +24,15 @@ export interface SettingsMenuItem {
   label: string;
   description: string;
   path: string;
-  requiredPermission: PermissionKey;
+  requiredPermission?: PermissionKey;
 }
 
 export const SETTINGS_MENU: readonly SettingsMenuItem[] = [
+  {
+    label: 'Date & Time',
+    description: 'Set the clinic timezone used for new scheduling.',
+    path: '/settings/date-time',
+  },
   {
     label: 'Role',
     description: 'Create and maintain workspace roles.',
@@ -55,20 +64,47 @@ export const WORKSPACE_MENU: readonly MenuItem[] = [
     label: 'Overview',
     path: '/overview',
     icon: 'overview',
-    requiredPermissions: [PERMISSIONS.overviewView],
+    requiredPermissions: [PERMISSIONS.leadsView],
+    requiredAnyPermissions: [PERMISSIONS.dashboardRead, PERMISSIONS.overviewView],
   },
   {
-    label: 'Leads',
+    label: 'Reports',
+    path: '/reports/lead-acquisition',
+    icon: 'reports',
+    requiredPermissions: [PERMISSIONS.reportsView, PERMISSIONS.leadsView],
+  },
+  {
+    label: 'Add Lead',
     path: '/leads',
     icon: 'leads',
+    exact: true,
     requiredPermissions: [PERMISSIONS.leadsView],
-    roleLabels: { staff: 'Assigned leads' },
   },
   {
-    label: 'Customers',
-    path: '/customers',
+    label: 'Follow-ups',
+    path: '/follow-ups',
+    icon: 'follow-ups',
+    requiredPermissions: [PERMISSIONS.leadsView],
+  },
+  {
+    label: 'Bookings',
+    path: '/bookings',
+    icon: 'bookings',
+    requiredPermissions: [PERMISSIONS.leadsView],
+  },
+  {
+    label: 'Patients',
+    path: '/patients',
     icon: 'customers',
     requiredPermissions: [PERMISSIONS.customersView],
+  },
+  {
+    key: 'all_leads',
+    label: 'All Leads',
+    path: '/leads/all',
+    icon: 'leads',
+    exact: true,
+    requiredPermissions: [PERMISSIONS.leadsView],
   },
   {
     label: 'Tasks',
@@ -115,7 +151,8 @@ export const WORKSPACE_MENU: readonly MenuItem[] = [
     label: 'Messages',
     path: '/messages',
     icon: 'messages',
-    requiredPermissions: [PERMISSIONS.messagesView],
+    requiredPermissions: [PERMISSIONS.messagesView, PERMISSIONS.mailInboxView],
+    permissionMatch: 'any',
     children: [
       {
         label: 'WhatsApp',
@@ -132,19 +169,35 @@ export const WORKSPACE_MENU: readonly MenuItem[] = [
         path: '/messages/instagram',
         requiredPermissions: [PERMISSIONS.messagesView],
       },
+      {
+        key: 'messages.receive_mail',
+        label: 'Receive Mail',
+        path: '/messages/receive-mail',
+        requiredPermissions: [PERMISSIONS.mailInboxView],
+      },
     ],
   },
   {
     label: 'Mail',
     path: '/mail',
     icon: 'mail',
-    requiredPermissions: [PERMISSIONS.mailView, PERMISSIONS.mailTemplatesView],
+    requiredPermissions: [
+      PERMISSIONS.mailView,
+      PERMISSIONS.mailTemplatesView,
+      PERMISSIONS.mailReceiversView,
+    ],
     permissionMatch: 'any',
     children: [
       {
         label: 'Sender Accounts',
         path: '/mail/sender-accounts',
         requiredPermissions: [PERMISSIONS.mailView],
+      },
+      {
+        key: 'mail.receiver_accounts',
+        label: 'Receiver Accounts',
+        path: '/mail/receiver-accounts',
+        requiredPermissions: [PERMISSIONS.mailReceiversView],
       },
       {
         label: 'Mail Templates',
@@ -154,10 +207,24 @@ export const WORKSPACE_MENU: readonly MenuItem[] = [
     ],
   },
   {
+    label: 'Configure',
+    path: '/configure',
+    icon: 'configure',
+    requiredPermissions: [PERMISSIONS.servicesView],
+    children: [
+      {
+        label: 'Service',
+        path: '/configure/services',
+        requiredPermissions: [PERMISSIONS.servicesView],
+      },
+    ],
+  },
+  {
     label: 'Settings',
     path: '/settings',
     icon: 'settings',
     requiredPermissions: [
+      PERMISSIONS.tenantSettingsManage,
       PERMISSIONS.settingsRolesView,
       PERMISSIONS.settingsUsersView,
       PERMISSIONS.settingsMenuPermissionsView,
@@ -171,11 +238,16 @@ export function availableMenuItems(
   role: WorkspaceRole | null,
   permissions: readonly PermissionKey[],
 ): MenuItem[] {
-  return WORKSPACE_MENU.filter((item) =>
-    item.permissionMatch === 'any'
-      ? item.requiredPermissions.some((permission) => permissions.includes(permission))
-      : item.requiredPermissions.every((permission) => permissions.includes(permission)),
-  ).map((item) => ({
+  return WORKSPACE_MENU.filter((item) => {
+    const requiredAllowed =
+      item.permissionMatch === 'any'
+        ? item.requiredPermissions.some((permission) => permissions.includes(permission))
+        : item.requiredPermissions.every((permission) => permissions.includes(permission));
+    const anyAllowed =
+      !item.requiredAnyPermissions?.length ||
+      item.requiredAnyPermissions.some((permission) => permissions.includes(permission));
+    return requiredAllowed && anyAllowed;
+  }).map((item) => ({
     ...item,
     children: item.children?.filter((child) =>
       child.requiredPermissions.every((permission) => permissions.includes(permission)),
@@ -186,5 +258,7 @@ export function availableMenuItems(
 export function availableSettingsMenuItems(
   permissions: readonly PermissionKey[],
 ): SettingsMenuItem[] {
-  return SETTINGS_MENU.filter((item) => permissions.includes(item.requiredPermission));
+  return SETTINGS_MENU.filter(
+    (item) => !item.requiredPermission || permissions.includes(item.requiredPermission),
+  );
 }

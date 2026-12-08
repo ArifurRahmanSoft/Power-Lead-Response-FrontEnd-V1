@@ -1,0 +1,201 @@
+<section class="receiver-page">
+  <header class="page-header">
+    <div>
+      <p class="eyebrow">Mail</p>
+      <h1>Receiver Accounts</h1>
+      <p>Connect Gmail or Google Workspace mailboxes through Google consent.</p>
+    </div>
+    @if (canConnect) {
+      <button class="primary-button" type="button" (click)="openConnect()">
+        Connect Gmail
+      </button>
+    }
+  </header>
+
+  <p class="privacy-note">
+    This first release supports Gmail and Google Workspace. PowerLead never asks for Gmail
+    passwords, App Passwords, or OAuth client secrets here.
+  </p>
+
+  @if (notice()) {
+    <p class="notice" role="status">{{ notice() }}</p>
+  }
+  @if (error()) {
+    <p class="alert" role="alert">{{ error() }}</p>
+  }
+
+  <section class="accounts-panel" aria-label="Gmail receiver accounts">
+    @if (loading()) {
+      <div class="state-box" role="status">Loading receiver accounts…</div>
+    } @else if (accounts().length === 0) {
+      <div class="empty-state">
+        <h2>No Gmail receiver connected</h2>
+        <p>Connect a mailbox, then run the bounded initial sync to receive conversations.</p>
+        @if (canConnect) {
+          <button class="primary-button" type="button" (click)="openConnect()">
+            Connect Gmail
+          </button>
+        }
+      </div>
+    } @else {
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Mailbox</th>
+              <th>Status</th>
+              <th>Last successful sync</th>
+              <th><span class="visually-hidden">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (account of accounts(); track account.id) {
+              <tr [class.inactive-row]="!account.is_active">
+                <td data-label="Mailbox">
+                  <div class="mailbox-identity">
+                    <strong>{{ account.display_label }}</strong>
+                    <span>{{ account.verified_email }}</span>
+                    <small>Verified by Google</small>
+                  </div>
+                </td>
+                <td data-label="Status">
+                  <span class="badge" [class.connected]="account.connection_state === 'connected'">
+                    {{ account.connection_state.replaceAll('_', ' ') }}
+                  </span>
+                  @if (accountExplanation(account)) {
+                    <p class="safe-explanation">{{ accountExplanation(account) }}</p>
+                  }
+                </td>
+                <td data-label="Last successful sync">
+                  @if (account.last_successful_sync_at) {
+                    <time [attr.datetime]="account.last_successful_sync_at">
+                      {{ account.last_successful_sync_at | date: 'medium' }}
+                    </time>
+                  } @else {
+                    <span class="muted">Not synced yet</span>
+                  }
+                </td>
+                <td data-label="Actions">
+                  <div class="actions">
+                    @if (account.can_sync && account.connection_state === 'connected') {
+                      <button
+                        class="secondary-button compact"
+                        type="button"
+                        [disabled]="!!busyAccountId()"
+                        (click)="sync(account)"
+                      >
+                        {{ busyAccountId() === account.id ? 'Syncing…' : 'Sync now' }}
+                      </button>
+                    }
+                    @if (
+                      account.can_manage &&
+                      (account.connection_state === 'reconnect_required' ||
+                        account.connection_state === 'disconnected' ||
+                        account.connection_state === 'error')
+                    ) {
+                      <button class="secondary-button compact" type="button" (click)="openConnect(account)">
+                        Reconnect
+                      </button>
+                    }
+                    @if (account.can_manage && account.is_active) {
+                      <button class="danger-link" type="button" (click)="askDisconnect(account)">
+                        Disconnect
+                      </button>
+                    }
+                  </div>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </section>
+
+  <p class="history-note">
+    Initial import is limited to the most recent 30 days and, by default, 500 messages. It is not
+    a full-mailbox archive. Ongoing background sync requires the separately scheduled backend job.
+  </p>
+</section>
+
+@if (connectModalOpen()) {
+  <div class="modal-backdrop">
+    <section class="modal" role="dialog" aria-modal="true" aria-labelledby="connect-title">
+      <div class="modal-heading">
+        <div>
+          <p class="eyebrow">Google authorization</p>
+          <h2 id="connect-title">{{ reconnectAccount() ? 'Reconnect Gmail' : 'Connect Gmail' }}</h2>
+        </div>
+        <button class="close-button" type="button" aria-label="Close" (click)="closeConnect()">×</button>
+      </div>
+
+      @if (readinessLoading()) {
+        <p role="status">Checking Google OAuth readiness…</p>
+      } @else if (readiness(); as ready) {
+        @if (!ready.oauth_ready) {
+          <div class="readiness-alert" role="alert">
+            <strong>Google connection is not ready.</strong>
+            @if (ready.missing_settings.length) {
+              <span>Missing: {{ ready.missing_settings.join(', ') }}</span>
+            }
+            @if (ready.invalid_settings.length) {
+              <span>Invalid: {{ ready.invalid_settings.join(', ') }}</span>
+            }
+          </div>
+        }
+      }
+
+      <form [formGroup]="connectForm" (ngSubmit)="startOAuth()" novalidate>
+        <label>
+          Display label <span>Optional</span>
+          <input formControlName="displayLabel" maxlength="120" autocomplete="off" />
+        </label>
+        <label>
+          Google login hint <span>Optional</span>
+          <input formControlName="loginHint" type="email" autocomplete="email" />
+        </label>
+        @if (connectForm.controls.loginHint.touched && connectForm.controls.loginHint.invalid) {
+          <p class="field-error">Enter a valid email address.</p>
+        }
+        <p class="field-help">
+          The mailbox address verified and returned by the backend is authoritative.
+        </p>
+        @if (oauthMessage()) {
+          <p class="oauth-message" role="status">{{ oauthMessage() }}</p>
+        }
+        @if (oauthOperation(); as operation) {
+          <p class="operation-state">Status: {{ operation.status }}</p>
+        }
+        <div class="form-actions">
+          <button class="secondary-button" type="button" (click)="closeConnect()">Close</button>
+          @if (oauthOperation() && !oauthChecking() && oauthOperation()?.status !== 'completed') {
+            <button class="secondary-button" type="button" (click)="recheckOAuth()">Recheck status</button>
+          }
+          <button
+            class="primary-button"
+            type="submit"
+            [disabled]="oauthStarting() || oauthChecking() || !!oauthOperation() || !readiness()?.oauth_ready"
+          >
+            {{ oauthStarting() ? 'Starting…' : reconnectAccount() ? 'Reconnect with Google' : 'Continue with Google' }}
+          </button>
+        </div>
+      </form>
+    </section>
+  </div>
+}
+
+@if (disconnectCandidate(); as account) {
+  <div class="modal-backdrop">
+    <section class="modal confirm-modal" role="alertdialog" aria-modal="true" aria-labelledby="disconnect-title">
+      <h2 id="disconnect-title">Disconnect {{ account.display_label }}?</h2>
+      <p><strong>Disconnect stops future sync and replies. Stored history is retained.</strong></p>
+      <p>The synchronized mailbox history is not silently deleted.</p>
+      <div class="form-actions">
+        <button class="secondary-button" type="button" [disabled]="!!busyAccountId()" (click)="disconnectCandidate.set(null)">Cancel</button>
+        <button class="danger-button" type="button" [disabled]="!!busyAccountId()" (click)="disconnect()">
+          {{ busyAccountId() ? 'Disconnecting…' : 'Disconnect' }}
+        </button>
+      </div>
+    </section>
+  </div>
+}

@@ -8,23 +8,44 @@
     </span>
     <span>
       <span class="voice-kicker">Optional assistant</span>
-      <h2 id="voice-fill-title">Fill by Voice</h2>
+      <h2 id="voice-fill-title">
+        {{ mode() === 'clinic' ? 'Clinic Voice Entry' : 'Fill by Voice' }}
+      </h2>
       <p>
-        Dictate lead details, review the draft, then choose what to apply. Nothing is saved
-        automatically.
+        {{
+          mode() === 'clinic'
+            ? 'Dictate clinic intake details, review every extracted value, then choose what to apply. Nothing is saved automatically.'
+            : 'Dictate lead details, review the draft, then choose what to apply. Nothing is saved automatically.'
+        }}
       </p>
     </span>
   </header>
 
   <div class="voice-body">
-    <div class="voice-guidance">
-      <strong>Example:</strong>
-      <span>“Name Arifur Rahman Parvez, email ..., mobile ..., WhatsApp ...”</span>
-      <small>
-        For a generic name, the first word becomes First Name and the remaining words become Last
-        Name. Saying “First Name” and “Last Name” explicitly takes priority.
-      </small>
-    </div>
+    @if (mode() === 'clinic') {
+      <div class="voice-guidance">
+        <strong>Before recording</strong>
+        <span>
+          Audio will be sent to the workspace-configured external transcription service for
+          processing. Include only information appropriate for that service.
+        </span>
+        <small>
+          The returned draft remains editable and must be reviewed. Applying it only changes this
+          form; it does not save the Lead or create a consent record, task, booking or message.
+          Follow-up or Appointment instructions are never applied from voice; select and confirm
+          them manually in the form's Immediate action section.
+        </small>
+      </div>
+    } @else {
+      <div class="voice-guidance">
+        <strong>Example:</strong>
+        <span>“Name Arifur Rahman Parvez, email ..., mobile ..., WhatsApp ...”</span>
+        <small>
+          For a generic name, the first word becomes First Name and the remaining words become Last
+          Name. Saying “First Name” and “Last Name” explicitly takes priority.
+        </small>
+      </div>
+    }
     @if (!supported()) {
       <div class="voice-message error" role="alert">
         Voice recording is not supported here. Use a current browser on localhost or HTTPS, or
@@ -109,73 +130,181 @@
         </div>
       }
 
-      @if (fieldErrors().length) {
-        <div class="voice-message error" role="alert">
-          <strong>Some extracted values need attention.</strong>
-          <span>Use the transcript to correct the highlighted fields before applying.</span>
-          <ul>
-            @for (error of fieldErrors(); track error.field + error.message) {
-              <li>
-                <strong>{{ errorFieldLabel(error.field) }}:</strong> {{ error.message }}
-              </li>
+      @if (mode() === 'clinic') {
+        @if (clinicIssues().length) {
+          <div class="voice-message warning" role="status">
+            <strong>Unmatched or ambiguous fields</strong>
+            <span
+              >These values were not resolved automatically. Choose or enter a value before
+              selecting it for application.</span
+            >
+            <ul>
+              @for (issue of clinicIssues(); track issue.field + issue.code) {
+                <li>
+                  <strong>{{ errorFieldLabel(issue.field) }}:</strong> {{ issue.message }}
+                  @if (issue.candidate !== null) {
+                    <span> (“{{ issue.candidate }}”)</span>
+                  }
+                </li>
+              }
+            </ul>
+          </div>
+        }
+
+        <div class="voice-review-form clinic-voice-review" [formGroup]="clinicReviewForm">
+          <div class="voice-review-grid">
+            @for (field of activeClinicFields(); track field.name) {
+              <div
+                class="clinic-voice-field"
+                [class.full]="field.kind === 'textarea'"
+                [class.has-error]="clinicFieldError(field)"
+              >
+                <label class="clinic-voice-apply">
+                  <input
+                    type="checkbox"
+                    [formControl]="clinicApplyForm.controls[field.name]"
+                    [disabled]="clinicSelectionDisabled(field)"
+                  />
+                  <span>Apply {{ field.label }}</span>
+                </label>
+                <label>
+                  <span>{{ field.label }}</span>
+                  @if (field.kind === 'textarea') {
+                    <textarea [formControlName]="field.name" rows="4"></textarea>
+                  } @else if (field.kind === 'select' || field.kind === 'boolean') {
+                    <select [formControlName]="field.name">
+                      <option [ngValue]="null">Select a value</option>
+                      @for (option of clinicFieldOptions(field); track option.value) {
+                        <option [ngValue]="option.value">{{ option.label }}</option>
+                      }
+                    </select>
+                  } @else {
+                    <input
+                      [type]="
+                        field.kind === 'email'
+                          ? 'email'
+                          : field.kind === 'date'
+                            ? 'date'
+                            : field.kind === 'datetime'
+                              ? 'datetime-local'
+                              : 'text'
+                      "
+                      [attr.inputmode]="field.kind === 'tel' ? 'tel' : null"
+                      [formControlName]="field.name"
+                    />
+                  }
+                </label>
+                @if (clinicConfirmation(field.name); as confirmation) {
+                  <small class="voice-protected-field">
+                    {{ confirmation.reason }} Deliberate confirmation is required; this field is not
+                    selected for application.
+                  </small>
+                }
+                @if (clinicIssue(field.name); as issue) {
+                  <small class="voice-field-error">{{ issue.message }}</small>
+                }
+                @if (clinicProvenanceFor(field.name); as provenance) {
+                  <small class="voice-provenance">
+                    Heard: “{{ provenance.candidate }}”
+                    @if (provenance.evidence) {
+                      · Evidence: “{{ provenance.evidence }}”
+                    }
+                  </small>
+                }
+                @if (clinicSelectionDisabled(field)) {
+                  <small class="voice-field-error"
+                    >Assignment permission is required to apply this value.</small
+                  >
+                }
+                @if (clinicFieldError(field)) {
+                  <small class="voice-field-error">{{ clinicFieldError(field) }}</small>
+                }
+              </div>
             }
-          </ul>
+          </div>
+          <div class="voice-review-actions">
+            <p>
+              Only checked fields will be offered to the clinic form. Applying does not submit or
+              save the Lead, and it cannot change Immediate action. Select and confirm any Follow-up
+              or Appointment manually in the main form.
+            </p>
+            <button class="voice-primary" type="button" (click)="requestApply()">
+              Apply selected fields
+            </button>
+          </div>
+        </div>
+      } @else {
+        @if (fieldErrors().length) {
+          <div class="voice-message error" role="alert">
+            <strong>Some extracted values need attention.</strong>
+            <span>Use the transcript to correct the highlighted fields before applying.</span>
+            <ul>
+              @for (error of fieldErrors(); track error.field + error.message) {
+                <li>
+                  <strong>{{ errorFieldLabel(error.field) }}:</strong> {{ error.message }}
+                </li>
+              }
+            </ul>
+          </div>
+        }
+
+        <div class="voice-review-form" [formGroup]="reviewForm">
+          <div class="voice-review-grid">
+            @for (field of reviewFields; track field.name) {
+              <label
+                [class.full]="field.kind === 'textarea'"
+                [class.has-error]="fieldError(field.name)"
+              >
+                <span>{{ field.label }}</span>
+                @if (field.kind === 'textarea') {
+                  <textarea [formControlName]="field.name" rows="4"></textarea>
+                } @else if (field.kind === 'select') {
+                  <select [formControlName]="field.name">
+                    <option value="">Not provided</option>
+                    @for (option of field.options; track option) {
+                      <option [value]="option">{{ labelValue(option) }}</option>
+                    }
+                  </select>
+                } @else {
+                  <input
+                    [type]="field.kind === 'email' ? 'email' : 'text'"
+                    [attr.inputmode]="
+                      field.kind === 'tel'
+                        ? 'tel'
+                        : field.kind === 'url'
+                          ? 'url'
+                          : field.kind === 'decimal'
+                            ? 'decimal'
+                            : null
+                    "
+                    [placeholder]="field.placeholder || ''"
+                    [formControlName]="field.name"
+                  />
+                }
+                @if (fieldError(field.name)) {
+                  <small class="voice-field-error">{{ fieldError(field.name) }}</small>
+                }
+              </label>
+            }
+          </div>
+          @if (
+            reviewForm.hasError('revenueIncomplete') && (reviewForm.dirty || reviewForm.touched)
+          ) {
+            <p class="voice-field-error" role="alert">
+              Revenue amount, currency, and period must be provided together.
+            </p>
+          }
+          <div class="voice-review-actions">
+            <p>
+              Applying updates the form only. Review the main form and use its Save button when
+              ready.
+            </p>
+            <button class="voice-primary" type="button" (click)="requestApply()">
+              Apply to Form
+            </button>
+          </div>
         </div>
       }
-
-      <div class="voice-review-form" [formGroup]="reviewForm">
-        <div class="voice-review-grid">
-          @for (field of reviewFields; track field.name) {
-            <label
-              [class.full]="field.kind === 'textarea'"
-              [class.has-error]="fieldError(field.name)"
-            >
-              <span>{{ field.label }}</span>
-              @if (field.kind === 'textarea') {
-                <textarea [formControlName]="field.name" rows="4"></textarea>
-              } @else if (field.kind === 'select') {
-                <select [formControlName]="field.name">
-                  <option value="">Not provided</option>
-                  @for (option of field.options; track option) {
-                    <option [value]="option">{{ labelValue(option) }}</option>
-                  }
-                </select>
-              } @else {
-                <input
-                  [type]="field.kind === 'email' ? 'email' : 'text'"
-                  [attr.inputmode]="
-                    field.kind === 'tel'
-                      ? 'tel'
-                      : field.kind === 'url'
-                        ? 'url'
-                        : field.kind === 'decimal'
-                          ? 'decimal'
-                          : null
-                  "
-                  [placeholder]="field.placeholder || ''"
-                  [formControlName]="field.name"
-                />
-              }
-              @if (fieldError(field.name)) {
-                <small class="voice-field-error">{{ fieldError(field.name) }}</small>
-              }
-            </label>
-          }
-        </div>
-        @if (reviewForm.hasError('revenueIncomplete') && (reviewForm.dirty || reviewForm.touched)) {
-          <p class="voice-field-error" role="alert">
-            Revenue amount, currency, and period must be provided together.
-          </p>
-        }
-        <div class="voice-review-actions">
-          <p>
-            Applying updates the form only. Review the main form and use its Save button when ready.
-          </p>
-          <button class="voice-primary" type="button" (click)="requestApply()">
-            Apply to Form
-          </button>
-        </div>
-      </div>
     }
   </div>
 </section>

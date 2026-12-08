@@ -28,6 +28,7 @@ import {
   Lead,
   LeadEmailSummary,
   LeadFilters,
+  LeadOperationalRecommendedAction,
   LeadSmsSummary,
   LeadServiceOption,
 } from '../../models/lead.models';
@@ -38,6 +39,7 @@ import { BulkSelectionMode } from '../../../mail/models/outbound-message.models'
 import { SendSmsComponent } from '../../../sms/send-sms/send-sms.component';
 import { SMS_DIRECT_SEND_MAX_RECIPIENTS, SmsRecipientInput } from '../../../sms/models/sms.models';
 import { CustomersService } from '../../../customers/services/customers.service';
+import { LeadsSectionNavComponent } from '../../components/leads-section-nav/leads-section-nav.component';
 
 interface LeadConversionNavigationState {
   message: string;
@@ -46,7 +48,13 @@ interface LeadConversionNavigationState {
 
 @Component({
   selector: 'app-lead-list',
-  imports: [ReactiveFormsModule, RouterLink, BulkSendEmailComponent, SendSmsComponent],
+  imports: [
+    ReactiveFormsModule,
+    RouterLink,
+    BulkSendEmailComponent,
+    SendSmsComponent,
+    LeadsSectionNavComponent,
+  ],
   templateUrl: './lead-list.component.html',
 })
 export class LeadListComponent {
@@ -102,6 +110,16 @@ export class LeadListComponent {
   protected readonly statuses = LEAD_STATUSES;
   protected readonly emailStatuses = EMAIL_STATUSES;
   protected readonly sources = LEAD_SOURCES;
+  protected readonly operationalPositionOptions = [
+    { value: 'new_contact_pending', label: 'New — contact pending' },
+    { value: 'needs_next_action', label: 'Needs next action' },
+    { value: 'follow_up_scheduled', label: 'Follow-up scheduled' },
+    { value: 'follow_up_overdue', label: 'Follow-up overdue' },
+    { value: 'booked', label: 'Booked' },
+    { value: 'attendance_pending', label: 'Attendance not recorded' },
+    { value: 'attended_conversion_pending', label: 'Attended — conversion pending' },
+    { value: 'closed', label: 'Closed' },
+  ] as const;
   protected readonly label = catalogLabel;
 
   protected readonly filters = new FormGroup({
@@ -114,6 +132,8 @@ export class LeadListComponent {
     emailStatus: new FormControl('', { nonNullable: true }),
     source: new FormControl('', { nonNullable: true }),
     assignedUserId: new FormControl('', { nonNullable: true }),
+    operationalPosition: new FormControl('', { nonNullable: true }),
+    hasOverdueFollowUp: new FormControl(false, { nonNullable: true }),
   });
   protected readonly serviceOptionSearch = new FormControl('', { nonNullable: true });
 
@@ -171,6 +191,10 @@ export class LeadListComponent {
               emailStatus: params.get('email_status') || '',
               source: params.get('source') || '',
               assignedUserId: params.get('assigned_user_id') || '',
+              operationalPosition: this.normalOperationalPosition(
+                params.get('operational_position'),
+              ),
+              hasOverdueFollowUp: params.get('has_overdue_follow_up') === 'true',
             },
             { emitEvent: false },
           );
@@ -311,6 +335,8 @@ export class LeadListComponent {
         email_status: value.emailStatus || null,
         source: value.source || null,
         assigned_user_id: value.assignedUserId || null,
+        operational_position: value.operationalPosition || null,
+        has_overdue_follow_up: value.hasOverdueFollowUp ? true : null,
       },
       queryParamsHandling: 'merge',
     });
@@ -343,6 +369,117 @@ export class LeadListComponent {
 
   protected createLeadQueryParams(): { returnUrl: string } {
     return { returnUrl: this.router.url.startsWith('/leads') ? this.router.url : '/leads' };
+  }
+
+  protected communicationQueryParams(): { returnUrl: string } {
+    return { returnUrl: this.router.url.startsWith('/leads') ? this.router.url : '/leads' };
+  }
+
+  protected operationalActionRoute(lead: Lead): readonly string[] | null {
+    const summary = lead.operational_summary;
+    const action = summary?.recommended_action;
+    if (!summary || !action?.can_perform) return null;
+    const target = action.target;
+    switch (action.code) {
+      case 'view_patient':
+        return target?.type === 'patient' &&
+          target.id &&
+          summary.capabilities.can_view_patient &&
+          this.auth.hasPermission(PERMISSIONS.customersView)
+          ? ['/patients', target.id]
+          : null;
+      case 'convert_attended_booking':
+      case 'record_attendance':
+        return target?.type === 'booking' &&
+          target.id &&
+          this.auth.hasPermission(PERMISSIONS.leadsUpdate)
+          ? ['/bookings']
+          : null;
+      case 'view_scheduled_booking':
+        return target?.type === 'booking' && target.id ? ['/bookings'] : null;
+      case 'record_follow_up_outcome':
+        return target?.type === 'follow_up' &&
+          target.id &&
+          this.auth.hasPermission(PERMISSIONS.leadsUpdate)
+          ? ['/follow-ups']
+          : null;
+      case 'decide_next_action':
+      case 'create_first_follow_up_or_log_contact':
+        return target?.type === 'lead' &&
+          target.id === lead.id &&
+          this.auth.hasPermission(PERMISSIONS.leadsUpdate)
+          ? ['/leads', lead.id]
+          : null;
+      default:
+        return null;
+    }
+  }
+
+  protected operationalActionQueryParams(lead: Lead): Record<string, string> | null {
+    const action = lead.operational_summary?.recommended_action;
+    if (!action) return null;
+    if (
+      ['convert_attended_booking', 'record_attendance', 'view_scheduled_booking'].includes(
+        action.code,
+      ) &&
+      action.target?.type === 'booking'
+    ) {
+      return { booking_id: action.target.id };
+    }
+    if (action.code === 'record_follow_up_outcome' && action.target?.type === 'follow_up') {
+      return { search: lead.tracking_id };
+    }
+    if (
+      action.code === 'decide_next_action' ||
+      action.code === 'create_first_follow_up_or_log_contact'
+    ) {
+      return this.leadDetailQueryParams();
+    }
+    return null;
+  }
+
+  protected operationalActionBlocked(action: LeadOperationalRecommendedAction): string {
+    if (action.can_perform) return '';
+    const messages: Readonly<Record<string, string>> = {
+      patient_view_not_authorized: 'Patient access is not available for your account.',
+      booking_not_authorized: 'This booking is outside your authorized scope.',
+      booking_update_not_authorized: 'You can view this Lead but cannot update its booking.',
+      conversion_not_authorized: 'Patient conversion is not available for your account.',
+      follow_up_not_authorized: 'This Follow-up is outside your authorized scope.',
+      follow_up_update_not_authorized: 'You can view this Lead but cannot update its Follow-up.',
+      lead_update_not_authorized: 'You can view this Lead but cannot update it.',
+      lead_archived: 'Archived Leads have no active recommended action.',
+      lead_closed: 'Closed Leads have no active recommended action.',
+    };
+    return (
+      action.blocking_reasons
+        .map((reason) => messages[reason])
+        .filter(Boolean)
+        .join(' ') || 'This action is unavailable for your access or the current record state.'
+    );
+  }
+
+  protected formatOperationalDate(value: string, timezone: string | null): string {
+    const displayTimezone = timezone || 'UTC';
+    try {
+      return new Intl.DateTimeFormat(undefined, {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+        timeZone: displayTimezone,
+      }).format(new Date(value));
+    } catch {
+      return new Date(value).toLocaleString();
+    }
+  }
+
+  protected operationalZoneLabel(timezone: string | null): string {
+    if (timezone) return `${timezone} scheduling snapshot`;
+    return 'UTC display zone; original unavailable';
+  }
+
+  protected formatCommunicationDate(value: string): string {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? 'Time unavailable' : date.toLocaleString();
   }
 
   protected togglePageSelection(event: Event): void {
@@ -654,15 +791,26 @@ export class LeadListComponent {
       email_status: value.emailStatus as LeadFilters['email_status'],
       source: value.source as LeadFilters['source'],
       assigned_user_id: value.assignedUserId,
+      operational_position: this.normalOperationalPosition(
+        value.operationalPosition,
+      ) as LeadFilters['operational_position'],
+      has_overdue_follow_up: value.hasOverdueFollowUp ? true : undefined,
     };
   }
 
   private bulkFilterSnapshot(): Readonly<Record<string, string>> {
     return Object.fromEntries(
       Object.entries(this.currentFilters())
-        .map(([key, value]) => [key, typeof value === 'string' ? value.trim() : value] as const)
+        .map(
+          ([key, value]) =>
+            [key, typeof value === 'string' ? value.trim() : value === true ? 'true' : ''] as const,
+        )
         .filter((entry): entry is readonly [string, string] => Boolean(entry[1])),
     );
+  }
+
+  private normalOperationalPosition(value: string | null): string {
+    return this.operationalPositionOptions.some((option) => option.value === value) ? value! : '';
   }
 
   private loadAssignees(): void {

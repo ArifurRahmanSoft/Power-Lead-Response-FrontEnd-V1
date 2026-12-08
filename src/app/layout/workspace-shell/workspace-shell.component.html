@@ -100,7 +100,12 @@
             </div>
           </div>
         } @else {
-          <a [routerLink]="item.path" routerLinkActive="active" (click)="onNavigationSelected()">
+          <a
+            [routerLink]="item.path"
+            routerLinkActive="active"
+            [routerLinkActiveOptions]="{ exact: item.exact ?? false }"
+            (click)="onNavigationSelected()"
+          >
             <span class="nav-icon" aria-hidden="true">{{ item.label.charAt(0) }}</span>
             <span>{{ item.label }}</span>
           </a>

@@ -177,6 +177,12 @@ export interface MetaWhatsAppConnectReadiness {
   callback_contract: 'authenticated_code_handoff';
 }
 
+export interface MetaWhatsAppEmbeddedSignupExtras extends Readonly<Record<string, unknown>> {
+  featureType: 'whatsapp_business_app_onboarding';
+  sessionInfoVersion: '3';
+  version: string;
+}
+
 export interface MetaWhatsAppConnectInitiation {
   operation_id: string;
   state: string;
@@ -187,7 +193,7 @@ export interface MetaWhatsAppConnectInitiation {
   graph_api_version: string;
   response_type: 'code';
   override_default_response_type: true;
-  extras: Readonly<Record<string, unknown>>;
+  extras: MetaWhatsAppEmbeddedSignupExtras;
 }
 
 export interface MetaWhatsAppEmbeddedSignupSession {

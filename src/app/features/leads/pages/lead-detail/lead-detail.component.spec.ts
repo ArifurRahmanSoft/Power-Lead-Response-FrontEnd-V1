@@ -4,10 +4,12 @@ import { WritableSignal, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormControl, FormGroup } from '@angular/forms';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
+import { of } from 'rxjs';
 
 import { API_CONFIG } from '../../../../core/config/api.config';
 import { AuthUser, PERMISSIONS, PermissionKey } from '../../../../core/models/auth.models';
 import { AuthService } from '../../../../core/services/auth.service';
+import { WorkspaceTimezoneService } from '../../../../core/services/workspace-timezone.service';
 import { LeadConversionResult } from '../../../customers/models/customer.models';
 import { OutboundMessage } from '../../../mail/models/outbound-message.models';
 import {
@@ -17,6 +19,7 @@ import {
   LeadBookingEvent,
   Lead,
 } from '../../models/lead.models';
+import { LeadsService } from '../../services/leads.service';
 import { LeadDetailComponent } from './lead-detail.component';
 
 interface ExposedLeadDetail {
@@ -71,6 +74,7 @@ interface ExposedLeadDetail {
   saveActivity(): void;
   saveReply(): void;
   saveBooking(): void;
+  confirmBookingTimezoneReview(): void;
   cancelBooking(): void;
   saveAssignment(): void;
   saveConversion(): void;
@@ -140,6 +144,8 @@ function booking(overrides: Partial<LeadBooking> = {}): LeadBooking {
     id: 'booking-1',
     lead_id: 'lead-1',
     scheduled_at: '2026-10-15T04:30:00Z',
+    duration_minutes: 45,
+    ends_at: '2026-10-15T05:15:00Z',
     timezone: 'Asia/Dhaka',
     responsible_user_id: 'user-1',
     source: 'manual',
@@ -163,6 +169,10 @@ function bookingEvent(overrides: Partial<LeadBookingEvent> = {}): LeadBookingEve
     new_status: 'scheduled',
     previous_scheduled_at: null,
     new_scheduled_at: '2026-10-15T04:30:00Z',
+    previous_duration_minutes: null,
+    new_duration_minutes: 45,
+    previous_ends_at: null,
+    new_ends_at: '2026-10-15T05:15:00Z',
     previous_timezone: null,
     new_timezone: 'Asia/Dhaka',
     notes: 'Discovery call',
@@ -216,7 +226,18 @@ describe('LeadDetailComponent activity timeline', () => {
           provide: AuthService,
           useValue: {
             user: signal<AuthUser | null>(currentUser),
+            selectedWorkspace: signal({ id: 'workspace-1', name: 'Clinic', slug: 'clinic' }),
             hasPermission: (permission: PermissionKey) => permissions.has(permission),
+          },
+        },
+        {
+          provide: WorkspaceTimezoneService,
+          useValue: {
+            timezone: () => 'Asia/Dhaka',
+            configured: () => true,
+            status: () => 'configured',
+            revision: () => 1,
+            refresh: () => of({ timezone: 'Asia/Dhaka', configured: true, row_version: 1 }),
           },
         },
       ],
@@ -234,6 +255,10 @@ describe('LeadDetailComponent activity timeline', () => {
     http
       .expectOne(`${API_CONFIG.baseUrl}/leads/lead-1/assignment-history?page=1&size=100`)
       .flush({ success: true, data: { items: [], page: 1, size: 100, total: 0 } });
+    fixture.detectChanges();
+    http
+      .expectOne(`${API_CONFIG.baseUrl}/leads/lead-1/clinic-intake`)
+      .flush({ detail: 'Clinic intake not found' }, { status: 404, statusText: 'Not Found' });
   });
 
   afterEach(() => http.verify());
@@ -250,9 +275,123 @@ describe('LeadDetailComponent activity timeline', () => {
     component.lead.set({ ...lead, whatsapp_number: '+8801712345678' } as Lead);
     fixture.detectChanges();
 
-    const contact = fixture.nativeElement.querySelector('.detail-card') as HTMLElement;
+    const contact = Array.from<HTMLElement>(
+      fixture.nativeElement.querySelectorAll('.detail-card'),
+    ).find((card) => card.querySelector('h2')?.textContent?.trim() === 'Contact')!;
     expect(contact.textContent).toContain('WhatsApp Number');
     expect(contact.textContent).toContain('+8801712345678');
+  });
+
+  it('shows the read-only operational summary without replacing lifecycle fields', () => {
+    flushTimeline();
+    component.lead.set({
+      ...lead,
+      operational_summary: {
+        position_code: 'booked',
+        position_label: 'Booked',
+        attention: {
+          indicators: ['overdue_follow_up'],
+          pending_follow_up_count: 1,
+          overdue_follow_up_count: 1,
+          unresolved_past_booking_count: 1,
+        },
+        next_follow_up: {
+          id: 'follow-up-1',
+          due_at: '2026-12-01T03:00:00Z',
+          timezone: 'Asia/Dhaka',
+          status: 'pending',
+          contact_method: 'phone_call',
+          assigned_staff: { id: 'user-1', label: 'Nadia' },
+          is_overdue: true,
+        },
+        next_booking: {
+          id: 'booking-1',
+          scheduled_at: '2026-12-02T03:00:00Z',
+          expected_end_at: '2026-12-02T03:30:00Z',
+          timezone: 'Asia/Dhaka',
+          status: 'scheduled',
+          responsible_staff: { id: 'user-2', label: 'Omar' },
+          attention_state: 'upcoming',
+        },
+        recommended_action: {
+          code: 'view_scheduled_booking',
+          label: 'View scheduled booking',
+          can_perform: true,
+          blocking_reasons: [],
+          target: { type: 'booking', id: 'booking-1' },
+          due_at: null,
+          scheduled_at: '2026-12-02T03:00:00Z',
+          timezone: 'Asia/Dhaka',
+          assigned_staff: { id: 'user-2', label: 'Omar' },
+        },
+        last_communication: null,
+        capabilities: {
+          can_create_follow_up: true,
+          can_log_contact: true,
+          can_view_patient: false,
+        },
+        calculated_at: '2026-12-01T04:00:00Z',
+      },
+    } as Lead);
+    fixture.detectChanges();
+
+    const summary = fixture.nativeElement.querySelector('.operational-summary-card') as HTMLElement;
+    expect(summary.textContent).toContain('Booked');
+    expect(summary.textContent).toContain('1 overdue Follow-up');
+    expect(summary.textContent).toContain('1 attendance outcome');
+    expect(summary.textContent).toContain('Next Follow-up');
+    expect(summary.textContent).toContain('Next Booking');
+    expect(summary.textContent).toContain('No recorded communication');
+    expect(fixture.nativeElement.textContent).toContain('Lifecycle status');
+    expect(summary.querySelector('a[href*="booking_id=booking-1"]')).not.toBeNull();
+  });
+
+  it('refetches the operational summary after a shared workflow mutation', () => {
+    flushTimeline();
+    component.lead.set({ ...lead, operational_summary: null } as Lead);
+
+    TestBed.inject(LeadsService).notifyExternalMutation();
+    http
+      .expectOne((request) => request.url.endsWith('/leads/lead-1'))
+      .flush({
+        success: true,
+        data: {
+          ...lead,
+          operational_summary: {
+            position_code: 'needs_next_action',
+            position_label: 'Needs next action',
+            attention: {
+              indicators: [],
+              pending_follow_up_count: 0,
+              overdue_follow_up_count: 0,
+              unresolved_past_booking_count: 0,
+            },
+            next_follow_up: null,
+            next_booking: null,
+            recommended_action: {
+              code: 'decide_next_action',
+              label: 'Decide next action',
+              can_perform: true,
+              blocking_reasons: [],
+              target: { type: 'lead', id: 'lead-1' },
+              due_at: null,
+              scheduled_at: null,
+              timezone: null,
+              assigned_staff: null,
+            },
+            last_communication: null,
+            capabilities: {
+              can_create_follow_up: true,
+              can_log_contact: true,
+              can_view_patient: false,
+            },
+            calculated_at: '2026-12-01T05:00:00Z',
+          },
+        },
+      });
+    fixture.detectChanges();
+
+    expect(component.lead()?.operational_summary?.position_label).toBe('Needs next action');
   });
 
   it('blocks only explicitly denied lead consent without calling unknown or empty consent granted', () => {
@@ -409,6 +548,7 @@ describe('LeadDetailComponent activity timeline', () => {
     component.openRecordBooking();
     component.bookingForm.patchValue({
       scheduledAt: '2026-10-15T10:30',
+      durationMinutes: 45,
       notes: 'Discovery call',
     });
 
@@ -420,12 +560,13 @@ describe('LeadDetailComponent activity timeline', () => {
     expect(request.request.body).toEqual(
       expect.objectContaining({
         responsible_user_id: 'user-1',
+        duration_minutes: 45,
         source: 'manual',
         status: 'scheduled',
       }),
     );
-    expect(request.request.body.scheduled_at).toMatch(/(?:Z|[+-]\d{2}:\d{2})$/);
-    expect(request.request.body.timezone).toBeTruthy();
+    expect(request.request.body.scheduled_at).toBe('2026-10-15T10:30:00+06:00');
+    expect(request.request.body.timezone).toBeUndefined();
     request.flush({ success: true, message: 'Booking recorded', data: booking() });
     http
       .expectOne(`${API_CONFIG.baseUrl}/leads/lead-1/bookings?page=1&size=100`)
@@ -443,14 +584,20 @@ describe('LeadDetailComponent activity timeline', () => {
     flushTimeline();
     const scheduled = booking({ row_version: 4 });
     component.openReschedule(scheduled);
-    component.bookingForm.patchValue({ scheduledAt: '2026-10-16T11:00', notes: 'New time' });
+    component.bookingForm.patchValue({
+      scheduledAt: '2026-10-16T11:00',
+      durationMinutes: 60,
+      notes: 'New time',
+    });
+    component.confirmBookingTimezoneReview();
     component.saveBooking();
 
     const reschedule = http.expectOne(
       `${API_CONFIG.baseUrl}/leads/lead-1/bookings/booking-1/reschedule`,
     );
     expect(reschedule.request.body.row_version).toBe(4);
-    expect(reschedule.request.body.scheduled_at).toMatch(/(?:Z|[+-]\d{2}:\d{2})$/);
+    expect(reschedule.request.body.scheduled_at).toBe('2026-10-16T11:00:00+06:00');
+    expect(reschedule.request.body.duration_minutes).toBe(60);
     const rescheduled = booking({ row_version: 5, updated_at: '2026-10-13T05:00:00Z' });
     reschedule.flush({ success: true, message: 'Booking rescheduled', data: rescheduled });
     http
@@ -491,7 +638,7 @@ describe('LeadDetailComponent activity timeline', () => {
   it('loads every booking-history page, preserves descending order, and removes duplicates', () => {
     flushTimeline();
     component.openRecordBooking();
-    component.bookingForm.patchValue({ scheduledAt: '2026-10-15T10:30' });
+    component.bookingForm.patchValue({ scheduledAt: '2026-10-15T10:30', durationMinutes: 45 });
     component.saveBooking();
     http
       .expectOne(`${API_CONFIG.baseUrl}/leads/lead-1/bookings`)
@@ -721,6 +868,22 @@ describe('LeadDetailComponent activity timeline', () => {
     expect(text).not.toContain('Set as Customer');
     expect(component.canMarkContacted()).toBe(false);
     http.expectNone(`${API_CONFIG.baseUrl}/leads/lead-1/engage`);
+  });
+
+  it('does not expose the legacy Lead conversion when an attended Booking is required', () => {
+    flushTimeline();
+    component.lead.set({
+      ...lead,
+      can_convert_to_customer: false,
+      conversion_blocking_reason: 'attended_booking_required',
+    } as Lead);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain(
+      'requires conversion from a backend-authorized attended Booking',
+    );
+    expect(fixture.nativeElement.textContent).not.toContain('Set as Customer');
+    component.openConversion();
+    http.expectNone(`${API_CONFIG.baseUrl}/leads/lead-1/convert`);
   });
 
   it('marks a new lead contacted only after explicit authorized confirmation', () => {

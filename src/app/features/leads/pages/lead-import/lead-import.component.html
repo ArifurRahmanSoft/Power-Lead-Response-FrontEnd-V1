@@ -1,34 +1,72 @@
 <header class="lead-page-header">
   <div>
     <a class="back-link" routerLink="/leads">← Back to leads</a>
-    <p class="eyebrow">Bulk operation</p>
-    <h1>Import leads from Excel</h1>
-    <p>Preview and validate every row before anything is inserted.</p>
+    <p class="eyebrow">Clinic bulk operation</p>
+    <h1>Import clinic Leads from Excel</h1>
+    <p>
+      Upload a clinic-v3 workbook, review server validation, then explicitly import eligible rows.
+    </p>
   </div>
   <button
     class="secondary-button"
     type="button"
-    [disabled]="downloading()"
+    [disabled]="downloading() || !canCreateImport()"
     (click)="downloadTemplate()"
   >
-    {{ downloading() ? 'Preparing…' : 'Download .xlsx template' }}
+    {{ downloading() ? 'Preparing…' : 'Download fresh clinic template' }}
   </button>
 </header>
 
-<div class="import-callout">
-  <strong>Import policy</strong>
-  <p>
-    Valid rows are inserted, active-email duplicates are skipped, and invalid rows are reported with
-    their original Excel row numbers. Uploading or importing never authorizes automatic messaging.
+@if (!canCreateImport()) {
+  <p class="lead-alert" role="alert">
+    Clinic template, preview, and commit actions require all three permissions:
+    <code>leads.import</code>, <code>leads.create</code>, and <code>leads.assign</code>. Existing
+    batch status remains read-only for users with <code>leads.import</code>.
   </p>
-  <p>
-    Country names are accepted (for example Bangladesh, United States, and Australia). URLs may omit
-    <code>https://</code>. <strong>WhatsApp Number</strong> and <code>service_requested</code> are
-    optional, and older backend-compatible workbooks remain supported. Keep phone and WhatsApp cells
-    formatted as Text so leading zeroes and + are preserved. Use an international WhatsApp number
-    beginning with +, or supply Country when using a local format.
-  </p>
-</div>
+}
+
+<section class="import-callout" aria-labelledby="clinic-workbook-guidance">
+  <strong id="clinic-workbook-guidance">Clinic workbook guidance</strong>
+  <ul class="import-guidance-list">
+    <li>
+      Download a fresh clinic template. Old general workbooks missing clinic columns are rejected.
+    </li>
+    <li>
+      The current backend template is clinic-v3. Existing clinic-v1 and clinic-v2 workbooks remain
+      supported; their legacy routing columns are retained only as Lead history and never create an
+      action. The clinic-v1 Preferred name column is ignored.
+    </li>
+    <li>
+      Required: legal first and last name, date of birth, mobile, contact method, lead source,
+      received on, service interest, primary concern, initial intake status, and assigned owner ID.
+      Email is required only when contact method is email.
+    </li>
+    <li>
+      Lookup values accept exact labels or stable codes. Services accept active workspace service
+      names or unique short names. Owner ID must come from the workbook’s Eligible Owners sheet.
+    </li>
+    <li>
+      Booleans accept Yes/No/true/false or an Excel boolean. DOB accepts YYYY-MM-DD or an Excel Date
+      cell. Received on requires timezone-aware ISO 8601 text.
+    </li>
+    <li>
+      Keep Mobile phone, optional WhatsApp number, owner ID, and timestamp cells formatted as Text.
+      WhatsApp must use a full international number such as +14155552671. Formulas are not accepted.
+      Blank consent does not grant consent.
+    </li>
+    <li>
+      Import creates Leads only; it does not update existing records or create Follow-ups,
+      Appointments, communications, or messages. Scheduling can be performed through manual Lead
+      entry or the existing Lead Details actions. Preview rows remain on the backend until retention
+      cleanup.
+    </li>
+    <li>
+      Importing a phone or WhatsApp number does not authorize messaging. Consent fields must contain
+      an explicit supported value; blank consent does not grant consent.
+    </li>
+  </ul>
+</section>
+
 @if (message()) {
   <p
     class="lead-alert"
@@ -40,74 +78,86 @@
 }
 
 @if (loadingBatch()) {
-  <div class="lead-state" role="status">Checking backend batch status…</div>
+  <div class="lead-state" role="status">Checking this backend batch…</div>
 } @else if (!batch()) {
   <section class="import-card">
     <div class="step-heading">
       <span>1</span>
       <div>
-        <h2>Select workbook</h2>
+        <h2>Select clinic workbook</h2>
         <p>
-          Use a macro-free .xlsx file, up to 5 MB and {{ maxRows }} data rows. The server enforces
-          the deployment’s configured limits.
+          Use a macro-free .xlsx file, up to 5 MB and {{ maxRows }} data rows. The backend workbook
+          parser and validation are authoritative.
         </p>
       </div>
     </div>
-    <label class="file-drop"
-      ><input
+    <label class="file-drop">
+      <input
         type="file"
         accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        [disabled]="!canCreateImport()"
         (change)="chooseFile($event)"
-      /><span>{{ file()?.name || 'Choose an .xlsx workbook' }}</span
-      ><small>
+      />
+      <span>{{ file()?.name || 'Choose a clinic-v3, clinic-v2 or clinic-v1 .xlsx workbook' }}</span>
+      <small>
         @if (file(); as selected) {
           {{ (selected.size / 1024 / 1024).toFixed(2) }} MB
         } @else {
-          Required columns: first_name, last_name, email
+          Use the Leads sheet from a freshly downloaded clinic template
         }
-      </small></label
-    >
+      </small>
+    </label>
   </section>
+
   <section class="import-card">
     <div class="step-heading">
       <span>2</span>
       <div>
         <h2>Optional header mapping</h2>
         <p>
-          Add mappings only when your spreadsheet headers differ from the template. Matching headers
-          are mapped automatically, including the optional <strong>WhatsApp Number</strong> and
-          <code>service_requested</code> columns.
+          Preserve an existing supported custom mapping only when a source header differs from the
+          clinic template. The backend still performs all parsing and matching.
         </p>
       </div>
     </div>
     @for (row of mappingRows(); track $index; let index = $index) {
       <div class="mapping-row">
-        <label
-          >Spreadsheet header<input
+        <label>
+          Spreadsheet header
+          <input
             [value]="row.source"
             (input)="updateMapping(index, 'source', $event)"
-            placeholder="Given Name" /></label
-        ><span>→</span
-        ><label
-          >PowerLead field<select
-            [value]="row.target"
-            (change)="updateMapping(index, 'target', $event)"
-          >
+            placeholder="Custom source header"
+          />
+        </label>
+        <span>→</span>
+        <label>
+          Clinic field
+          <select [value]="row.target" (change)="updateMapping(index, 'target', $event)">
             <option value="">Select field</option>
             @for (field of canonicalFields; track field) {
               <option [value]="field">{{ fieldLabel(field) }}</option>
             }
-          </select></label
-        ><button type="button" aria-label="Remove mapping" (click)="removeMapping(index)">×</button>
+          </select>
+        </label>
+        <button type="button" aria-label="Remove mapping" (click)="removeMapping(index)">×</button>
       </div>
     }
-    <button class="text-button" type="button" (click)="addMapping()">+ Add header mapping</button>
+    <button
+      class="text-button"
+      type="button"
+      [disabled]="!canCreateImport()"
+      (click)="addMapping()"
+    >
+      + Add header mapping
+    </button>
   </section>
+
   <div class="lead-form-actions">
     <button
       class="primary-button"
       type="button"
-      [disabled]="!file() || uploading()"
+      [disabled]="!file() || uploading() || !canCreateImport()"
       (click)="preview()"
     >
       {{ uploading() ? 'Uploading and validating…' : 'Upload and preview' }}
@@ -120,47 +170,92 @@
         <p class="eyebrow">Batch {{ current.id }}</p>
         <h2>{{ current.file_name }}</h2>
         <p>
-          Backend status: <strong>{{ current.status }}</strong> · Preview expires
+          Backend status: <strong>{{ current.status }}</strong> · Created
+          {{ current.created_at | date: 'medium' }} · Preview expires
           {{ current.expires_at | date: 'medium' }}
         </p>
       </div>
-      <button class="text-button" type="button" (click)="reset()">Start another import</button>
+      <div class="import-batch-actions">
+        <button
+          class="secondary-button"
+          type="button"
+          [disabled]="checkingStatus()"
+          (click)="checkStatus()"
+        >
+          {{ checkingStatus() ? 'Checking…' : 'Check status' }}
+        </button>
+        <button class="text-button" type="button" (click)="reset()">Start another import</button>
+      </div>
     </div>
+
+    @if (current.status === 'previewed') {
+      <div class="import-not-inserted" role="note">
+        <strong>This is a preview only.</strong> No Leads have been inserted. Import requires the
+        explicit confirmation below.
+      </div>
+    }
+    @if (isExpired(current) && current.status === 'previewed') {
+      <p class="lead-alert" role="alert">
+        This preview has expired. Download a fresh template if needed and re-upload the workbook;
+        this batch can no longer be committed.
+      </p>
+    }
     @if (current.status === 'committing' || committing()) {
       <div class="backend-progress" role="status">
         <span class="spinner"></span>
         <div>
-          <strong>The backend is processing this batch.</strong>
-          <p>Waiting for the real final counts; no estimated percentage is shown.</p>
+          <strong>The backend is processing this same batch.</strong>
+          <p>Waiting for confirmed final counts; the commit POST is not retried automatically.</p>
         </div>
       </div>
     }
-    <div class="summary-grid">
+    @if (uncertainCommit()) {
+      <div class="import-uncertain" role="status">
+        <strong>Outcome not yet confirmed.</strong>
+        Keep this batch and use Check status. Do not upload the workbook again while the outcome is
+        uncertain.
+      </div>
+    }
+
+    <div class="summary-grid import-summary-grid">
       <div>
         <strong>{{ current.summary.total }}</strong
         ><span>Total rows</span>
       </div>
       <div>
         <strong>{{ current.summary.valid }}</strong
-        ><span>Valid</span>
+        ><span>Eligible now</span>
       </div>
       <div>
-        <strong>{{ current.summary.duplicate }}</strong
-        ><span>Duplicates</span>
+        <strong>{{ current.summary.warning }}</strong
+        ><span>Rows with warnings</span>
       </div>
       <div>
         <strong>{{ current.summary.invalid }}</strong
         ><span>Invalid</span>
       </div>
       <div>
+        <strong>{{ current.summary.duplicate }}</strong
+        ><span>Duplicates</span>
+      </div>
+      <div>
         <strong>{{ current.summary.inserted }}</strong
         ><span>Inserted</span>
       </div>
       <div>
+        <strong>{{ current.summary.skipped }}</strong
+        ><span>Skipped</span>
+      </div>
+      <div>
         <strong>{{ current.summary.failed }}</strong
-        ><span>Failed</span>
+        ><span>Failed at commit</span>
       </div>
     </div>
+    <p class="summary-note">
+      Warning is a non-exclusive count: a row can be valid and also have warnings. Eligible rows are
+      revalidated at commit, so final inserted, skipped, and failed counts can change.
+    </p>
+
     @if (current.mapping | keyvalue; as mappings) {
       @if (mappings.length) {
         <details>
@@ -168,7 +263,7 @@
           <div class="mapping-summary">
             @for (mapping of mappings; track mapping.key) {
               <span
-                ><code>{{ mapping.key }}</code> → <code>{{ fieldLabel(mapping.value) }}</code></span
+                ><code>{{ mapping.key }}</code> → {{ fieldLabel(mapping.value) }}</span
               >
             }
           </div>
@@ -177,83 +272,134 @@
     }
   </section>
 
-  @if (errorTotal()) {
-    <section class="import-card">
-      <div class="batch-header">
-        <div>
-          <h2>Rows needing attention</h2>
-          <p>Excel row numbers refer to the original workbook, including its header row.</p>
-        </div>
+  <section class="import-card">
+    <div class="batch-header">
+      <div>
+        <h2>Compact row preview</h2>
+        <p>
+          Excel row numbers refer to the original workbook. Expand a row for its authorized
+          normalized values, column errors, and warnings.
+        </p>
+      </div>
+      @if (affectedRowCount(current)) {
         <button
           class="secondary-button"
           type="button"
           [disabled]="downloading()"
           (click)="downloadErrorReport()"
         >
-          Download error report
+          {{ downloading() ? 'Downloading…' : 'Download errors.xlsx' }}
         </button>
-      </div>
-      <div class="lead-table-wrap">
-        <table>
+      }
+    </div>
+
+    @if (loadingRows() && !rows().length) {
+      <div class="lead-state" role="status">Loading preview rows…</div>
+    } @else {
+      <div class="import-row-scroll">
+        <table class="import-row-table">
           <thead>
             <tr>
               <th>Excel row</th>
-              <th>Status</th>
-              <th>Field</th>
-              <th>Reason</th>
+              <th>State</th>
+              <th>Validation</th>
+              <th>Row detail</th>
             </tr>
           </thead>
           <tbody>
-            @for (row of errors(); track row.row_number) {
-              @for (error of row.errors; track $index) {
-                <tr>
-                  <td>{{ row.row_number }}</td>
-                  <td>
-                    <span class="lead-badge">{{ row.status }}</span>
-                  </td>
-                  <td>
-                    <strong>{{ fieldLabel(error.field) }}</strong>
-                  </td>
-                  <td>{{ error.message }}</td>
-                </tr>
-              }
+            @for (row of rows(); track row.row_number) {
+              <tr>
+                <td>
+                  <strong>{{ row.row_number }}</strong>
+                </td>
+                <td>
+                  <span class="lead-badge import-status" [attr.data-status]="row.status">
+                    {{ row.status }}
+                  </span>
+                </td>
+                <td>
+                  @if (!row.errors.length && !row.warnings.length) {
+                    <span class="import-clear">No reported issues</span>
+                  }
+                  @for (error of row.errors; track $index) {
+                    <p class="import-row-issue error">
+                      <strong>{{ fieldLabel(error.field) }}:</strong> {{ error.message }}
+                    </p>
+                  }
+                  @for (warning of row.warnings; track $index) {
+                    <p class="import-row-issue warning">
+                      <strong>Warning · {{ fieldLabel(warning.field) }}:</strong>
+                      {{ warning.message }}
+                    </p>
+                  }
+                </td>
+                <td>
+                  <details class="import-row-detail">
+                    <summary>View normalized fields</summary>
+                    @if (valueEntries(row); as values) {
+                      @if (values.length) {
+                        <dl>
+                          @for (entry of values; track entry.field) {
+                            <div>
+                              <dt>{{ fieldLabel(entry.field) }}</dt>
+                              <dd>{{ displayValue(entry.value) }}</dd>
+                            </div>
+                          }
+                        </dl>
+                      } @else {
+                        <p>No normalized values were returned for this row.</p>
+                      }
+                    }
+                  </details>
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="4">No rows were returned for this page.</td>
+              </tr>
             }
           </tbody>
         </table>
       </div>
-      <div class="lead-pagination">
-        <span
-          >Page {{ errorPage() }} of {{ errorPageCount() }} · {{ errorTotal() }} affected rows</span
+    }
+
+    <div class="lead-pagination">
+      <span>Page {{ rowPage() }} of {{ rowPageCount() }} · {{ rowTotal() }} workbook rows</span>
+      <div>
+        <button
+          type="button"
+          [disabled]="rowPage() <= 1 || loadingRows()"
+          (click)="loadRowPage(rowPage() - 1)"
         >
-        <div>
-          <button
-            type="button"
-            [disabled]="errorPage() <= 1"
-            (click)="loadErrorPage(errorPage() - 1)"
-          >
-            Previous</button
-          ><button
-            type="button"
-            [disabled]="errorPage() >= errorPageCount()"
-            (click)="loadErrorPage(errorPage() + 1)"
-          >
-            Next
-          </button>
-        </div>
+          Previous
+        </button>
+        <button
+          type="button"
+          [disabled]="rowPage() >= rowPageCount() || loadingRows()"
+          (click)="loadRowPage(rowPage() + 1)"
+        >
+          Next
+        </button>
       </div>
-    </section>
-  }
+    </div>
+  </section>
 
   @if (current.status === 'previewed') {
     <section class="import-confirm">
       <div>
-        <strong>Ready to import {{ current.summary.valid }} valid rows?</strong>
-        <p>Duplicates will remain skipped. Invalid rows will not be inserted.</p>
+        <strong>{{ current.summary.valid }} eligible rows can be submitted for import.</strong>
+        <p>
+          Partial-import policy: valid rows are revalidated and isolated transactionally; duplicates
+          and invalid rows are skipped, and a row may still fail if services, assignees, or lookup
+          values changed after preview.
+        </p>
       </div>
       <button
         class="primary-button"
         type="button"
-        [disabled]="committing() || current.summary.valid === 0"
+        [disabled]="
+          committing() || current.summary.valid === 0 || isExpired(current) || !canCreateImport()
+        "
         (click)="confirmOpen.set(true)"
       >
         Import valid rows
@@ -265,10 +411,16 @@
       <div>
         <h2>Import complete</h2>
         <p>
-          {{ current.summary.inserted }} inserted, {{ current.summary.duplicate }} duplicates
-          skipped, {{ current.summary.invalid + current.summary.failed }} invalid or failed.
+          Confirmed result: {{ current.summary.inserted }} inserted,
+          {{ current.summary.skipped }} skipped, and {{ current.summary.failed }} failed.
         </p>
-        <a routerLink="/leads">View leads</a>
+        @if (current.summary.failed) {
+          <p>
+            Failed rows were rejected during commit revalidation. Review their row details or the
+            error workbook for changed services, eligible assignees, lookup values, or field rules.
+          </p>
+        }
+        <a routerLink="/leads">View refreshed Leads</a>
       </div>
     </section>
   }
@@ -283,10 +435,11 @@
       aria-labelledby="import-confirm-title"
     >
       <p class="eyebrow">Final confirmation</p>
-      <h2 id="import-confirm-title">Import {{ current.summary.valid }} valid rows?</h2>
+      <h2 id="import-confirm-title">Import {{ current.summary.valid }} eligible rows?</h2>
       <p>
-        This creates lead records now. Duplicates are skipped and invalid rows remain in the report.
-        It does not send or authorize customer messages.
+        This explicit action creates new Lead records. Each row is revalidated and isolated;
+        duplicates, invalid rows, and commit-time failures are not inserted. It does not update
+        existing records or create tasks, appointments, or messages.
       </p>
       <div class="lead-form-actions">
         <button
@@ -295,8 +448,9 @@
           [disabled]="committing()"
           (click)="confirmOpen.set(false)"
         >
-          Review preview</button
-        ><button class="primary-button" type="button" [disabled]="committing()" (click)="commit()">
+          Review preview
+        </button>
+        <button class="primary-button" type="button" [disabled]="committing()" (click)="commit()">
           Confirm import
         </button>
       </div>

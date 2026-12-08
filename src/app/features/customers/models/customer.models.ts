@@ -61,6 +61,10 @@ export interface LeadConversion {
   customer_id: string;
   converted_at: string;
   converted_by: string;
+  source_booking_id?: string | null;
+  booking_service_id?: number | null;
+  booking_service_label?: string | null;
+  attended_at?: string | null;
   purchased_service: string | null;
   reference: string | null;
   reason: string | null;
@@ -72,6 +76,54 @@ export interface LeadConversion {
   source_consent_status: string;
   source_consent_evidence: string | null;
   source_consent_reference: string | null;
+}
+
+export type PatientOriginType = 'direct' | 'lead' | 'mixed' | 'unknown';
+
+export interface PatientOriginSummary {
+  type: PatientOriginType;
+  source_lead_count: number;
+  attendance_based_conversion_count: number;
+  latest_converted_at: string | null;
+}
+
+export interface PatientListItem {
+  id: string;
+  display_identifier: string;
+  first_name: string;
+  last_name: string;
+  name: string;
+  email: string | null;
+  phone: string | null;
+  whatsapp_number: string | null;
+  created_at: string;
+  origin: PatientOriginSummary;
+}
+
+export interface PatientPage {
+  items: PatientListItem[];
+  page: number;
+  size: number;
+  total: number;
+}
+
+export interface PatientConversionProvenance {
+  conversion_id: string;
+  source_lead_id: string;
+  source_lead_tracking_id: string;
+  source_lead_label: string;
+  source_booking_id: string | null;
+  booking_service_id: number | null;
+  booking_service_label: string | null;
+  attended_at: string | null;
+  converted_at: string;
+  converted_by: string;
+  duplicate_resolution: CustomerDuplicateResolution;
+}
+
+export interface PatientDetail extends PatientListItem {
+  row_version: number;
+  provenance: PatientConversionProvenance[];
 }
 
 export interface CustomerDetail extends Customer {
@@ -104,6 +156,16 @@ export interface LeadConversionRequest {
   existing_customer_id?: string;
   pending_acquisition_task_disposition?: AcquisitionTaskDisposition;
   pending_task_reason?: string | null;
+}
+
+export interface BookingPatientConversionRequest {
+  lead_row_version: number;
+  booking_row_version: number;
+  duplicate_resolution: CustomerDuplicateResolution;
+  existing_patient_id: string | null;
+  pending_acquisition_task_disposition: AcquisitionTaskDisposition;
+  pending_task_reason: string | null;
+  conversion_reason: string | null;
 }
 
 export interface LeadConversionResult {

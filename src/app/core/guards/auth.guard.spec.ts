@@ -16,6 +16,8 @@ class FakeAuthService {
   status: 'workspace_selected' | 'workspace_selection_required' | 'onboarding_pending' =
     'workspace_selected';
   permission = false;
+  everyPermission = false;
+  anyPermission = false;
 
   loadCurrentSession() {
     return of(this.authenticated);
@@ -27,10 +29,10 @@ class FakeAuthService {
     return this.status;
   }
   hasEveryPermission() {
-    return this.permission;
+    return this.permission || this.everyPermission;
   }
   hasAnyPermission() {
-    return this.permission;
+    return this.permission || this.anyPermission;
   }
 }
 
@@ -55,6 +57,26 @@ describe('auth guards', () => {
     expect(TestBed.inject(Router).serializeUrl((await firstValueFrom(result)) as UrlTree)).toBe(
       '/access-denied',
     );
+  });
+
+  it('requires all base permissions and one permission from an any-permission group', async () => {
+    auth.everyPermission = true;
+    const route = {
+      data: {
+        requiredPermissions: ['leads.view'],
+        requiredAnyPermissions: ['dashboard.read', 'overview.view'],
+      },
+    } as unknown as ActivatedRouteSnapshot;
+    const denied = TestBed.runInInjectionContext(() =>
+      permissionGuard(route, { url: '/overview' } as RouterStateSnapshot),
+    ) as Observable<boolean | UrlTree>;
+    expect(await firstValueFrom(denied)).toBeInstanceOf(UrlTree);
+
+    auth.anyPermission = true;
+    const allowed = TestBed.runInInjectionContext(() =>
+      permissionGuard(route, { url: '/overview' } as RouterStateSnapshot),
+    ) as Observable<boolean | UrlTree>;
+    expect(await firstValueFrom(allowed)).toBe(true);
   });
 
   it('sends authenticated users without membership to onboarding pending', async () => {

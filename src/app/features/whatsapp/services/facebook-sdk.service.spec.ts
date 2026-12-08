@@ -69,7 +69,12 @@ describe('FacebookSdkService', () => {
     sdkWindow.fbAsyncInit?.();
     await pending;
 
-    const extras = { version: 'v4', setup: { solutionID: 'server-value' } };
+    const extras = {
+      version: 'v4',
+      featureType: 'whatsapp_business_app_onboarding',
+      sessionInfoVersion: '3',
+      setup: { solutionID: 'server-value' },
+    };
     expect(() =>
       service.login(
         {

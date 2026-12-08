@@ -134,4 +134,57 @@ describe('authInterceptor', () => {
 
     expect(navigate).not.toHaveBeenCalledWith(['/access-denied']);
   });
+
+  it('leaves connector-private Gmail permission failures in the feature UI', () => {
+    const router = TestBed.inject(Router);
+    const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    const urls = [
+      `${API_CONFIG.baseUrl}/mail/receiver-accounts`,
+      `${API_CONFIG.baseUrl}/messages/receive-mail/accounts/account-1/threads`,
+    ];
+    for (const url of urls) {
+      httpClient.get(url).subscribe({ error: () => undefined });
+      http
+        .expectOne(url)
+        .flush(
+          { detail: 'Connector-private mailbox access is forbidden' },
+          { status: 403, statusText: 'Forbidden' },
+        );
+    }
+    expect(navigate).not.toHaveBeenCalledWith(['/access-denied']);
+  });
+
+  it('leaves import permission failures in the import UI for an actionable state', () => {
+    const router = TestBed.inject(Router);
+    const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    httpClient.get(`${API_CONFIG.baseUrl}/leads/imports/batch-1/rows`).subscribe({
+      error: () => undefined,
+    });
+
+    http
+      .expectOne(`${API_CONFIG.baseUrl}/leads/imports/batch-1/rows`)
+      .flush(
+        { detail: 'Insufficient workspace permission' },
+        { status: 403, statusText: 'Forbidden' },
+      );
+
+    expect(navigate).not.toHaveBeenCalledWith(['/access-denied']);
+  });
+
+  it('leaves communication history permission failures in the communication drawer', () => {
+    const router = TestBed.inject(Router);
+    const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    httpClient.get(`${API_CONFIG.baseUrl}/leads/lead-1/communications`).subscribe({
+      error: () => undefined,
+    });
+
+    http
+      .expectOne(`${API_CONFIG.baseUrl}/leads/lead-1/communications`)
+      .flush(
+        { detail: 'Lead communication history is not authorized' },
+        { status: 403, statusText: 'Forbidden' },
+      );
+
+    expect(navigate).not.toHaveBeenCalledWith(['/access-denied']);
+  });
 });

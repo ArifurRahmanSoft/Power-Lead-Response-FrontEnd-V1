@@ -1,0 +1,419 @@
+<div class="lead-modal-backdrop outcome-backdrop" (click)="close()" (keydown.escape)="close()">
+  <section
+    class="lead-modal outcome-modal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="outcome-title"
+    (click)="$event.stopPropagation()"
+  >
+    <header class="outcome-header">
+      <div>
+        <p class="outcome-eyebrow">Follow-up result</p>
+        <h2 id="outcome-title">Record Outcome</h2>
+      </div>
+      <button type="button" class="outcome-close" aria-label="Close" (click)="close()">×</button>
+    </header>
+
+    @if (loading() && !task()) {
+      <div class="outcome-state" role="status">Loading the current Follow-up…</div>
+    } @else if (detailError() && !task()) {
+      <div class="lead-alert" role="alert">
+        <p>{{ detailError() }}</p>
+        <button class="secondary-button" type="button" (click)="retryDetail()">Retry</button>
+      </div>
+    } @else if (task(); as current) {
+      @if (success(); as result) {
+        <section class="outcome-success" role="status">
+          <h3>
+            {{ result.data.idempotent_replay ? 'Outcome recovered' : 'Outcome recorded' }}
+          </h3>
+          <p>
+            {{ result.data.outcome.label }} ·
+            {{ formatInstant(result.data.outcome.occurred_at, entryTimezone()) }}
+          </p>
+          <dl>
+            <div>
+              <dt>Follow-up</dt>
+              <dd>{{ result.data.follow_up.id }}</dd>
+            </div>
+            <div>
+              <dt>Activity</dt>
+              <dd>{{ result.data.activity_id }}</dd>
+            </div>
+            <div>
+              <dt>Performed by</dt>
+              <dd>{{ result.data.outcome.performed_by.label }}</dd>
+            </div>
+            @if (result.data.next_follow_up; as nextTask) {
+              <div>
+                <dt>Next Follow-up</dt>
+                <dd>{{ nextTask.id }}</dd>
+              </div>
+            }
+            @if (result.data.booking; as booking) {
+              <div>
+                <dt>Booking</dt>
+                <dd>{{ booking.id }} · {{ label(booking.status) }}</dd>
+              </div>
+            }
+          </dl>
+          <p class="outcome-note">No message was sent by this operation.</p>
+          <button class="primary-button" type="button" (click)="close()">Done</button>
+        </section>
+      } @else {
+        <section class="task-context" aria-label="Follow-up context">
+          <div>
+            <span>Lead</span>
+            <strong>{{ current.lead.name }}</strong>
+            <small
+              >{{ current.lead.tracking_id }} · {{ label(current.lead.lifecycle_status) }}</small
+            >
+          </div>
+          <div>
+            <span>Purpose</span><strong>{{ current.purpose }}</strong>
+          </div>
+          <div>
+            <span>Scheduled</span>
+            <strong>{{ formatInstant(current.due_at, scheduledTimezone(current)) }}</strong>
+            <small>{{ scheduledTimezoneLabel(current) }}</small>
+          </div>
+          <div>
+            <span>Assigned staff</span><strong>{{ current.assigned_user.label }}</strong>
+          </div>
+          <div>
+            <span>Scheduled method</span><strong>{{ label(current.contact_method) }}</strong>
+          </div>
+        </section>
+
+        @if (!current.capabilities.can_record_outcome) {
+          <div class="lead-alert" role="alert">
+            This Follow-up can no longer record an outcome.
+            @if (current.capabilities.blocking_reasons.length) {
+              <span>{{ current.capabilities.blocking_reasons.join(', ') }}</span>
+            }
+          </div>
+        } @else {
+          <form [formGroup]="form" (ngSubmit)="submit()">
+            <section class="outcome-section">
+              <div class="section-heading">
+                <h3>Actual attempt</h3>
+                <p>
+                  Scheduled time remains unchanged. Actual time is entered in
+                  <strong>{{ entryTimezoneLabel() }}</strong
+                  >.
+                </p>
+              </div>
+              <div class="outcome-grid">
+                <label>
+                  Actual contact date
+                  <input type="date" formControlName="occurredDate" />
+                </label>
+                <label>
+                  Actual contact time
+                  <input type="time" formControlName="occurredTime" />
+                </label>
+                @if (fieldErrors()['occurred_at']; as error) {
+                  <p class="field-error full" role="alert">{{ error }}</p>
+                }
+                @if (occurredOccurrences().length) {
+                  <fieldset class="dst-options full">
+                    <legend>Choose the actual-time occurrence</legend>
+                    @for (occurrence of occurredOccurrences(); track occurrence.offset) {
+                      <label>
+                        <input
+                          type="radio"
+                          name="outcome-actual-offset"
+                          [checked]="occurredOffset() === occurrence.offset"
+                          (change)="chooseOffset('occurred_at', occurrence.offset)"
+                        />
+                        {{ occurrence.label }}
+                      </label>
+                    }
+                  </fieldset>
+                }
+                <label>
+                  Actual contact method
+                  <select formControlName="contactMethod">
+                    @for (method of contactMethods; track method) {
+                      <option [value]="method">{{ label(method) }}</option>
+                    }
+                  </select>
+                </label>
+                <label>
+                  Outcome
+                  <select #outcomeInput formControlName="outcomeCode">
+                    <option value="">Select outcome</option>
+                    @for (outcome of outcomes; track outcome) {
+                      <option [value]="outcome">{{ outcomeLabel(outcome) }}</option>
+                    }
+                  </select>
+                  @if (fieldError('outcome_code'); as error) {
+                    <small class="field-error">{{ error }}</small>
+                  }
+                </label>
+                <label class="full">
+                  Outcome remarks {{ requiresOutcomeRemarks() ? '(required)' : '(optional)' }}
+                  <textarea formControlName="remarks" rows="3" maxlength="10000"></textarea>
+                  @if (fieldError('remarks'); as error) {
+                    <small class="field-error">{{ error }}</small>
+                  }
+                </label>
+              </div>
+              <p class="outcome-explanation">
+                Recording an attempt completes this Follow-up. Not reached does not close the Lead.
+                The performer is your signed-in user; assigned staff remains shown above.
+              </p>
+            </section>
+
+            @if (current.capabilities.can_update_service_interest) {
+              <section class="outcome-section compact-section">
+                <label class="check-label">
+                  <input
+                    type="checkbox"
+                    formControlName="updateServiceInterest"
+                    (change)="serviceUpdateChanged()"
+                  />
+                  Explicitly update the Lead’s service interest
+                </label>
+                @if (form.controls.updateServiceInterest.value) {
+                  <label>
+                    New service interest
+                    <select formControlName="serviceInterestId" (change)="serviceInterestChanged()">
+                      <option [ngValue]="null">Select active service</option>
+                      @for (service of services(); track service.id) {
+                        <option [ngValue]="service.id">{{ service.label }}</option>
+                      }
+                    </select>
+                    <small>Omitting this update preserves the current Lead service interest.</small>
+                    @if (fieldError('service_interest_id'); as error) {
+                      <small class="field-error">{{ error }}</small>
+                    }
+                  </label>
+                }
+              </section>
+            }
+
+            <section class="outcome-section">
+              <div class="section-heading">
+                <h3>Next action</h3>
+                <p>Only the selected branch is included in the combined operation.</p>
+              </div>
+              <label>
+                Next action
+                <select formControlName="nextAction" (change)="nextActionChanged()">
+                  <option value="none">No further action now</option>
+                  @if (current.capabilities.can_create_next_follow_up) {
+                    <option value="follow_up">Create another Follow-up</option>
+                  }
+                  @if (current.capabilities.can_create_booking) {
+                    <option value="booking">Record Booking</option>
+                  }
+                </select>
+              </label>
+
+              @if (form.controls.nextAction.value !== 'none') {
+                <p class="timezone-copy">
+                  Times shown in
+                  {{ workspaceTimezone.timezone() || 'an unconfigured clinic timezone' }}.
+                </p>
+                @if (!workspaceTimezone.configured()) {
+                  <p class="timezone-warning" role="alert">
+                    Scheduling a next action requires a configured clinic timezone. Outcome-only
+                    submission remains available by selecting No further action now.
+                  </p>
+                }
+                @if (scheduleTimezoneReviewRequired()) {
+                  <div class="timezone-warning" role="alert">
+                    <p>The clinic timezone changed. Review the next-action time before saving.</p>
+                    <button
+                      class="secondary-button"
+                      type="button"
+                      (click)="confirmTimezoneReview()"
+                    >
+                      I reviewed the scheduling time
+                    </button>
+                  </div>
+                }
+              }
+
+              @if (form.controls.nextAction.value === 'follow_up') {
+                <div class="branch-panel outcome-grid">
+                  <label>Date<input type="date" formControlName="followUpDate" /></label>
+                  <label>Time<input type="time" formControlName="followUpTime" /></label>
+                  @if (fieldErrors()['next_action.due_at']; as error) {
+                    <p class="field-error full" role="alert">{{ error }}</p>
+                  }
+                  @if (followUpOccurrences().length) {
+                    <fieldset class="dst-options full">
+                      <legend>Choose the next Follow-up occurrence</legend>
+                      @for (occurrence of followUpOccurrences(); track occurrence.offset) {
+                        <label>
+                          <input
+                            type="radio"
+                            name="next-follow-up-offset"
+                            [checked]="followUpOffset() === occurrence.offset"
+                            (change)="chooseOffset('next_action.due_at', occurrence.offset)"
+                          />{{ occurrence.label }}
+                        </label>
+                      }
+                    </fieldset>
+                  }
+                  <label>
+                    Assigned staff
+                    <select formControlName="followUpAssigneeId">
+                      <option value="">Select staff</option>
+                      @for (assignee of assignees(); track assignee.id) {
+                        <option [value]="assignee.id">{{ assignee.label }}</option>
+                      }
+                    </select>
+                  </label>
+                  <label>
+                    Contact method
+                    <select formControlName="followUpContactMethod">
+                      @for (method of contactMethods; track method) {
+                        <option [value]="method">{{ label(method) }}</option>
+                      }
+                    </select>
+                  </label>
+                  <label class="full">
+                    Purpose
+                    <input type="text" formControlName="followUpPurpose" maxlength="200" />
+                  </label>
+                  <label>
+                    Priority
+                    <select formControlName="followUpPriority">
+                      @for (priority of priorities; track priority) {
+                        <option [value]="priority">{{ label(priority) }}</option>
+                      }
+                    </select>
+                  </label>
+                  <label class="full">
+                    Remarks (optional)
+                    <textarea
+                      formControlName="followUpRemarks"
+                      rows="3"
+                      maxlength="10000"
+                    ></textarea>
+                  </label>
+                  @if (fieldErrors()['next_action.follow_up']; as error) {
+                    <p class="field-error full" role="alert">{{ error }}</p>
+                  }
+                </div>
+              }
+
+              @if (form.controls.nextAction.value === 'booking') {
+                <div class="branch-panel outcome-grid">
+                  <label>Appointment date<input type="date" formControlName="bookingDate" /></label>
+                  <label>Appointment time<input type="time" formControlName="bookingTime" /></label>
+                  <label>
+                    Duration (minutes)
+                    <input
+                      type="number"
+                      min="5"
+                      max="1440"
+                      step="5"
+                      formControlName="bookingDurationMinutes"
+                    />
+                    <small>No service duration is assumed.</small>
+                  </label>
+                  @if (fieldErrors()['next_action.scheduled_at']; as error) {
+                    <p class="field-error full" role="alert">{{ error }}</p>
+                  }
+                  @if (bookingOccurrences().length) {
+                    <fieldset class="dst-options full">
+                      <legend>Choose the appointment occurrence</legend>
+                      @for (occurrence of bookingOccurrences(); track occurrence.offset) {
+                        <label>
+                          <input
+                            type="radio"
+                            name="booking-offset"
+                            [checked]="bookingOffset() === occurrence.offset"
+                            (change)="chooseOffset('next_action.scheduled_at', occurrence.offset)"
+                          />{{ occurrence.label }}
+                        </label>
+                      }
+                    </fieldset>
+                  }
+                  <label>
+                    Service
+                    <select formControlName="bookingServiceId" (change)="bookingServiceChanged()">
+                      <option [ngValue]="null">Select active service</option>
+                      @for (service of services(); track service.id) {
+                        <option [ngValue]="service.id">{{ service.label }}</option>
+                      }
+                    </select>
+                  </label>
+                  <label>
+                    Responsible staff
+                    <select formControlName="bookingResponsibleUserId">
+                      <option value="">Select staff</option>
+                      @for (assignee of assignees(); track assignee.id) {
+                        <option [value]="assignee.id">{{ assignee.label }}</option>
+                      }
+                    </select>
+                    <small
+                      >This identifies responsibility; it does not imply a clinician role.</small
+                    >
+                  </label>
+                  <label class="full">
+                    Remarks (optional)
+                    <textarea
+                      formControlName="bookingRemarks"
+                      rows="3"
+                      maxlength="10000"
+                    ></textarea>
+                  </label>
+                  @if (fieldErrors()['next_action.booking']; as error) {
+                    <p class="field-error full" role="alert">{{ error }}</p>
+                  }
+                  <p class="branch-note full">
+                    This records a booking only. It does not check availability, reserve an external
+                    calendar, record attendance or convert the Lead to a Patient.
+                  </p>
+                </div>
+              }
+            </section>
+
+            @if (supportingError()) {
+              <p class="lead-alert" role="alert">{{ supportingError() }}</p>
+            }
+            @if (submitError()) {
+              <p class="lead-alert" role="alert">{{ submitError() }}</p>
+            }
+            @if (uncertainSubmission()) {
+              <button
+                class="primary-button recovery-button"
+                type="button"
+                [disabled]="saving()"
+                (click)="retrySameSubmission()"
+              >
+                {{ saving() ? 'Checking…' : 'Check / retry same submission' }}
+              </button>
+            } @else {
+              <aside class="confirmation-summary" aria-label="Submission summary">
+                <strong>Before saving</strong>
+                <span
+                  >Outcome:
+                  {{ outcomeLabel(form.controls.outcomeCode.value || 'not selected') }}</span
+                >
+                <span>
+                  Next: {{ label(form.controls.nextAction.value) }}
+                  @if (form.controls.nextAction.value === 'booking') {
+                    (booking service does not automatically change Lead service interest)
+                  }
+                </span>
+                <span>The original Follow-up will be completed. No messages are sent.</span>
+              </aside>
+              <footer class="outcome-actions">
+                <button class="secondary-button" type="button" (click)="close()">Cancel</button>
+                <button class="primary-button" type="submit" [disabled]="saving()">
+                  {{ saving() ? 'Saving Outcome…' : 'Save Outcome' }}
+                </button>
+              </footer>
+            }
+          </form>
+        }
+      }
+    }
+  </section>
+</div>

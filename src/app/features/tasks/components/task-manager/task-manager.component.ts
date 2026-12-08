@@ -18,6 +18,13 @@ import { PERMISSIONS } from '../../../../core/models/auth.models';
 import { SettingsUser } from '../../../../core/models/settings.models';
 import { AuthService } from '../../../../core/services/auth.service';
 import { SettingsService } from '../../../../core/services/settings.service';
+import { WorkspaceTimezoneService } from '../../../../core/services/workspace-timezone.service';
+import { apiProblemCode } from '../../../../core/utils/api-problem';
+import {
+  ZonedDateTimeOccurrence,
+  instantToZonedLocalValue,
+  zonedDateTimeToIso,
+} from '../../../../core/utils/timezone';
 import {
   LEAD_ACTIVITY_CHANNELS,
   LeadActivity,
@@ -62,11 +69,12 @@ function localDateTimeValue(value: string | Date = new Date()): string {
   return local.toISOString().slice(0, 16);
 }
 
-function tomorrowLocalValue(): string {
-  const tomorrow = new Date();
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  tomorrow.setHours(9, 0, 0, 0);
-  return localDateTimeValue(tomorrow);
+function tomorrowZonedValue(timezone: string): string {
+  const today = instantToZonedLocalValue(new Date(), timezone).slice(0, 10);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(today);
+  if (!match) return '';
+  const tomorrow = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + 1));
+  return `${tomorrow.toISOString().slice(0, 10)}T09:00`;
 }
 
 @Component({
@@ -85,6 +93,7 @@ export class TaskManagerComponent {
   private readonly tasksService = inject(TasksService);
   private readonly leadsService = inject(LeadsService);
   private readonly settings = inject(SettingsService);
+  protected readonly workspaceTimezone = inject(WorkspaceTimezoneService);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly auth = inject(AuthService);
   protected readonly permissions = PERMISSIONS;
@@ -118,7 +127,12 @@ export class TaskManagerComponent {
   );
   protected readonly activityChannels = LEAD_ACTIVITY_CHANNELS;
   protected readonly contactActivityTypes = CONTACT_ACTIVITY_TYPES;
-  protected readonly timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  protected readonly activityTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  protected readonly dueOccurrences = signal<readonly ZonedDateTimeOccurrence[]>([]);
+  protected readonly selectedDueOffset = signal<string | null>(null);
+  protected readonly timezoneReviewRequired = signal(false);
+  private draftTimezone = '';
+  private draftDueValue = '';
   protected readonly canChooseAssignee = computed(
     () =>
       this.auth.hasPermission(PERMISSIONS.leadsAssign) &&
@@ -145,7 +159,7 @@ export class TaskManagerComponent {
       validators: [Validators.required, Validators.maxLength(200)],
     }),
     notes: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(10_000)] }),
-    dueAt: new FormControl(tomorrowLocalValue(), {
+    dueAt: new FormControl('', {
       nonNullable: true,
       validators: [Validators.required],
     }),
@@ -184,6 +198,13 @@ export class TaskManagerComponent {
 
   constructor() {
     effect(() => {
+      this.workspaceTimezone.revision();
+      const timezone = this.workspaceTimezone.timezone() || '';
+      if (this.editorOpen() && this.draftTimezone && timezone !== this.draftTimezone) {
+        this.timezoneReviewRequired.set(true);
+      }
+    });
+    effect(() => {
       this.leadId();
       this.leadStatus();
       this.view();
@@ -199,6 +220,12 @@ export class TaskManagerComponent {
       .subscribe((type) =>
         this.completionForm.controls.direction.setValue(ACTIVITY_DIRECTION[type]),
       );
+    this.taskForm.controls.dueAt.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        this.dueOccurrences.set([]);
+        this.selectedDueOffset.set(null);
+      });
     if (this.auth.hasPermission(PERMISSIONS.settingsUsersView)) this.loadUsers();
   }
 
@@ -236,12 +263,15 @@ export class TaskManagerComponent {
     const leadId = this.leadId();
     if (!leadId || !this.canMutate() || this.saving()) return;
     this.editorTask.set(null);
+    this.draftTimezone = this.workspaceTimezone.timezone() || '';
+    this.draftDueValue = this.draftTimezone ? tomorrowZonedValue(this.draftTimezone) : '';
+    this.timezoneReviewRequired.set(false);
     this.taskForm.reset({
       taskType: this.leadStatus() === 'converted' ? 'review' : 'follow_up',
       title:
         this.leadStatus() === 'converted' ? 'Customer service follow-up' : 'Follow up with lead',
       notes: '',
-      dueAt: tomorrowLocalValue(),
+      dueAt: this.draftDueValue,
       priority: 'medium',
       status: 'pending',
       assignedUserId: this.auth.user()?.id || '',
@@ -253,11 +283,15 @@ export class TaskManagerComponent {
   protected openEdit(task: LeadTask): void {
     if (!this.canEditTask(task) || this.isTerminal(task) || this.saving()) return;
     this.editorTask.set(task);
+    this.draftTimezone = this.workspaceTimezone.timezone() || '';
+    const displayTimezone = this.draftTimezone || task.timezone || 'UTC';
+    this.draftDueValue = instantToZonedLocalValue(task.due_at, displayTimezone);
+    this.timezoneReviewRequired.set(false);
     this.taskForm.reset({
       taskType: task.task_type,
       title: task.title,
       notes: task.notes || '',
-      dueAt: localDateTimeValue(task.due_at),
+      dueAt: this.draftDueValue,
       priority: task.priority,
       status: task.status === 'in_progress' ? 'in_progress' : 'pending',
       assignedUserId: task.assigned_user_id,
@@ -283,6 +317,7 @@ export class TaskManagerComponent {
     const editing = this.editorTask();
     if (!editing && !leadId) return;
     const value = this.taskForm.getRawValue();
+    const dueChanged = !editing || value.dueAt !== this.draftDueValue;
     if (
       !editing &&
       this.leadStatus() === 'converted' &&
@@ -293,26 +328,51 @@ export class TaskManagerComponent {
       });
       return;
     }
-    const dueAt = new Date(value.dueAt);
-    if (Number.isNaN(dueAt.getTime())) {
-      this.fieldErrors.set({ due_at: 'Enter a valid due date and time.' });
+    if (dueChanged && !this.workspaceTimezone.configured()) {
+      this.errorMessage.set(
+        this.workspaceTimezone.status() === 'error'
+          ? 'The clinic timezone could not be verified. Your task changes are preserved.'
+          : 'A clinic timezone must be configured before creating or changing a due date.',
+      );
       return;
+    }
+    if (dueChanged && this.timezoneReviewRequired()) {
+      this.errorMessage.set(
+        'The clinic timezone changed while this task was open. Review the due time and confirm before saving.',
+      );
+      return;
+    }
+    let dueAt: string | null = null;
+    if (dueChanged) {
+      const [dateValue, timeValue] = value.dueAt.split('T');
+      const conversion = zonedDateTimeToIso(
+        dateValue,
+        timeValue,
+        this.workspaceTimezone.timezone() || '',
+        this.selectedDueOffset(),
+      );
+      if (conversion.error || !conversion.iso) {
+        this.dueOccurrences.set(conversion.occurrences || []);
+        this.fieldErrors.set({ due_at: conversion.error || 'Enter a valid due date and time.' });
+        return;
+      }
+      dueAt = conversion.iso;
     }
     const fields = {
       assigned_user_id: value.assignedUserId,
       task_type: value.taskType,
       title: value.title.trim(),
       notes: value.notes.trim() || null,
-      due_at: dueAt.toISOString(),
       priority: value.priority,
     };
     const operation = editing
       ? this.tasksService.update(editing.id, {
           row_version: editing.row_version,
           ...fields,
+          ...(dueAt ? { due_at: dueAt } : {}),
           status: value.status,
         })
-      : this.tasksService.create(leadId!, fields);
+      : this.tasksService.create(leadId!, { ...fields, due_at: dueAt! });
     this.runMutation(
       operation,
       editing ? 'Unable to update the task.' : 'Unable to create the task.',
@@ -437,6 +497,47 @@ export class TaskManagerComponent {
     return this.users().find((user) => user.id === id)?.display_name || id;
   }
 
+  protected canManageTimezone(): boolean {
+    return this.auth.hasPermission(PERMISSIONS.tenantSettingsManage);
+  }
+
+  protected confirmTimezoneReview(): void {
+    this.draftTimezone = this.workspaceTimezone.timezone() || '';
+    this.timezoneReviewRequired.set(false);
+    this.dueOccurrences.set([]);
+    this.selectedDueOffset.set(null);
+    this.errorMessage.set('');
+  }
+
+  protected chooseDueOffset(offset: string): void {
+    this.selectedDueOffset.set(offset);
+    this.fieldErrors.update((errors) => ({ ...errors, due_at: '' }));
+  }
+
+  protected taskDisplayTimezone(task: LeadTask): string {
+    return task.timezone || this.workspaceTimezone.timezone() || 'UTC';
+  }
+
+  protected taskDisplayZoneLabel(task: LeadTask): string {
+    if (task.timezone) return `${task.timezone} (scheduling snapshot)`;
+    if (this.workspaceTimezone.timezone()) {
+      return `${this.workspaceTimezone.timezone()} (current clinic display zone; original unavailable)`;
+    }
+    return 'UTC (display zone; original unavailable)';
+  }
+
+  protected formatTaskDue(task: LeadTask): string {
+    try {
+      return new Intl.DateTimeFormat(undefined, {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+        timeZone: this.taskDisplayTimezone(task),
+      }).format(new Date(task.due_at));
+    } catch {
+      return task.due_at;
+    }
+  }
+
   protected fieldError(field: string): string {
     const backend = this.fieldErrors()[field];
     if (backend) return backend;
@@ -467,11 +568,11 @@ export class TaskManagerComponent {
     if (this.view() === 'mine') filters.assigned_to_me = true;
     if (this.view() === 'today') {
       filters.due_today = true;
-      filters.timezone = this.timezone;
+      if (this.workspaceTimezone.timezone()) filters.timezone = this.workspaceTimezone.timezone()!;
     }
     if (this.view() === 'overdue') {
       filters.overdue = true;
-      filters.timezone = this.timezone;
+      if (this.workspaceTimezone.timezone()) filters.timezone = this.workspaceTimezone.timezone()!;
     }
     return filters;
   }
@@ -546,9 +647,26 @@ export class TaskManagerComponent {
         next: ({ message }) => {
           onSuccess();
           this.notice.set(message || 'Task saved.');
+          this.leadsService.notifyExternalMutation();
           this.load(1);
         },
         error: (error: unknown) => {
+          const code = apiProblemCode(error);
+          if (code === 'clinic_timezone_not_configured') {
+            this.workspaceTimezone.refresh().subscribe({ error: () => undefined });
+            this.errorMessage.set(
+              'The clinic timezone is not configured. Your task entries are preserved.',
+            );
+            return;
+          }
+          if (code === 'scheduling_timezone_offset_mismatch') {
+            this.workspaceTimezone.refresh().subscribe({ error: () => undefined });
+            this.timezoneReviewRequired.set(true);
+            this.errorMessage.set(
+              'The clinic timezone or offset changed. Review the due time before saving again.',
+            );
+            return;
+          }
           const details = leadErrorDetails(error, fallback);
           this.errorMessage.set(details.message);
           this.fieldErrors.set(details.fieldErrors);

@@ -17,6 +17,7 @@ export interface LeadTask {
   title: string;
   notes: string | null;
   due_at: string;
+  timezone?: string | null;
   priority: LeadTaskPriority;
   status: LeadTaskStatus;
   related_activity_id: string | null;

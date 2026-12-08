@@ -203,6 +203,17 @@ nav a.active {
     grid-template-columns: 1fr;
     grid-template-rows: auto minmax(0, 1fr);
   }
+  .workspace-content {
+    scrollbar-width: none;
+    scrollbar-gutter: auto;
+    -ms-overflow-style: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .workspace-content::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+  }
   .mobile-header {
     position: relative;
     z-index: 20;
@@ -267,12 +278,19 @@ nav a.active {
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
     overscroll-behavior: contain;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
     box-shadow: 1rem 0 2.5rem rgb(8 24 20 / 28%);
     transform: translateX(-105%);
     visibility: hidden;
     transition:
       transform 180ms ease,
       visibility 180ms step-end;
+  }
+  .sidebar::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
   }
   .sidebar.open {
     transform: translateX(0);

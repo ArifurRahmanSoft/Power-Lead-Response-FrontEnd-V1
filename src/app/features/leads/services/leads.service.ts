@@ -1,10 +1,12 @@
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpParams, HttpResponse } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable, Subject, tap } from 'rxjs';
 
 import { API_CONFIG } from '../../../core/config/api.config';
 import {
   ActionResponse,
+  AllLeadsPage,
+  AllLeadsRequestParams,
   DataResponse,
   Lead,
   LeadActivity,
@@ -36,6 +38,10 @@ export class LeadsService {
 
   readonly mutations$ = this.mutations.asObservable();
 
+  notifyExternalMutation(): void {
+    this.mutations.next();
+  }
+
   list(page: number, size: number, filters: LeadFilters): Observable<DataResponse<PageData<Lead>>> {
     let params = new HttpParams().set('page', page).set('size', size);
     for (const [key, value] of Object.entries(filters)) {
@@ -43,6 +49,28 @@ export class LeadsService {
       if (normalized) params = params.set(key, normalized);
     }
     return this.http.get<DataResponse<PageData<Lead>>>(this.baseUrl, { params });
+  }
+
+  listAll(filters: AllLeadsRequestParams): Observable<DataResponse<AllLeadsPage>> {
+    const page = Math.max(1, Number(filters.page) || 1);
+    const size = Math.min(100, Math.max(1, Number(filters.size) || 20));
+    let params = new HttpParams().set('page', page).set('size', size);
+    for (const key of [
+      'search',
+      'service_id',
+      'status',
+      'operational_position',
+      'assigned_user_id',
+      'conversion',
+      'scope',
+    ] as const) {
+      const value = filters[key];
+      const normalized = typeof value === 'string' ? value.trim() : value;
+      if (normalized !== undefined && normalized !== null && normalized !== '') {
+        params = params.set(key, String(normalized));
+      }
+    }
+    return this.http.get<DataResponse<AllLeadsPage>>(`${this.baseUrl}/all`, { params });
   }
 
   get(leadId: string): Observable<DataResponse<Lead>> {
@@ -193,8 +221,11 @@ export class LeadsService {
     );
   }
 
-  downloadImportTemplate(): Observable<Blob> {
-    return this.http.get(`${this.baseUrl}/import-template`, { responseType: 'blob' });
+  downloadImportTemplate(): Observable<HttpResponse<Blob>> {
+    return this.http.get(`${this.baseUrl}/import-template`, {
+      observe: 'response',
+      responseType: 'blob',
+    });
   }
 
   previewImport(
@@ -226,5 +257,27 @@ export class LeadsService {
       `${this.baseUrl}/imports/${batchId}/errors`,
       { params: new HttpParams().set('page', page).set('size', size) },
     );
+  }
+
+  getImportRows(
+    batchId: string,
+    page: number,
+    size: number,
+  ): Observable<DataResponse<PageData<LeadImportRow>>> {
+    return this.http.get<DataResponse<PageData<LeadImportRow>>>(
+      `${this.baseUrl}/imports/${batchId}/rows`,
+      { params: new HttpParams().set('page', page).set('size', size) },
+    );
+  }
+
+  downloadImportErrors(batchId: string): Observable<HttpResponse<Blob>> {
+    return this.http.get(`${this.baseUrl}/imports/${batchId}/errors.xlsx`, {
+      observe: 'response',
+      responseType: 'blob',
+    });
+  }
+
+  notifyImportCompleted(): void {
+    this.mutations.next();
   }
 }

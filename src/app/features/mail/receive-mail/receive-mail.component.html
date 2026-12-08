@@ -1,0 +1,277 @@
+<section class="inbox-page">
+  <header class="inbox-header">
+    <div>
+      <p class="eyebrow">Messages</p>
+      <h1>Receive Mail</h1>
+      <p>Gmail conversations synchronized into this workspace.</p>
+    </div>
+    @if (selectedAccount(); as account) {
+      <div class="header-actions">
+        <button class="secondary-button" type="button" [disabled]="threadsLoading()" (click)="refresh()">
+          Refresh
+        </button>
+        @if (account.can_sync && account.connection_state === 'connected') {
+          <button class="primary-button" type="button" [disabled]="syncing()" (click)="syncNow()">
+            {{ syncing() ? 'Syncing…' : 'Sync now' }}
+          </button>
+        }
+      </div>
+    }
+  </header>
+
+  @if (accountsLoading()) {
+    <div class="page-state" role="status">Loading authorized mailboxes…</div>
+  } @else if (accountsError()) {
+    <div class="page-state error" role="alert">
+      <h2>Mailbox access unavailable</h2>
+      <p>{{ accountsError() }}</p>
+    </div>
+  } @else if (accounts().length === 0) {
+    <div class="page-state">
+      <h2>No authorized connected mailbox</h2>
+      <p>
+        Connect a Gmail receiver account first. Mailbox content is connector-private and requires
+        backend-authorized access; this page does not grant it.
+      </p>
+    </div>
+  } @else {
+    <div class="mailbox-toolbar">
+      <label>
+        <span>Mailbox</span>
+        <select
+          [ngModel]="selectedAccountId()"
+          (ngModelChange)="onMailboxChange($event)"
+          [disabled]="!!pendingReply()"
+        >
+          @for (account of accounts(); track account.id) {
+            <option [value]="account.id">{{ account.display_label }} — {{ account.verified_email }}</option>
+          }
+        </select>
+      </label>
+      <label class="search-field">
+        <span class="visually-hidden">Search conversations</span>
+        <input
+          type="search"
+          placeholder="Search sender, subject, or snippet"
+          [ngModel]="search()"
+          (ngModelChange)="onSearch($event)"
+        />
+      </label>
+      @if (selectedAccount(); as account) {
+        <div class="sync-summary">
+          <span>Last successful sync</span>
+          @if (account.last_successful_sync_at) {
+            <time [attr.datetime]="account.last_successful_sync_at">
+              {{ account.last_successful_sync_at | date: 'medium' }}
+            </time>
+          } @else {
+            <strong>Not synced yet</strong>
+          }
+        </div>
+      }
+    </div>
+
+    @if (selectedAccount(); as account) {
+      @if (accountStateMessage(account)) {
+        <p class="account-state" [class.warning]="account.connection_state !== 'connected' || account.initial_sync_state === 'failed'">
+          {{ accountStateMessage(account) }}
+        </p>
+      }
+    }
+    @if (syncMessage()) {
+      <p class="sync-message" role="status">{{ syncMessage() }}</p>
+    }
+
+    <div class="inbox-layout" [class.show-mobile-detail]="mobileDetail()">
+      <section class="conversation-column" aria-label="Conversations">
+        @if (threadsLoading()) {
+          <div class="column-state" role="status">Loading conversations…</div>
+        } @else if (threadsError()) {
+          <div class="column-state error" role="alert">
+            <p>{{ threadsError() }}</p>
+            <button class="secondary-button" type="button" (click)="refresh()">Try again</button>
+          </div>
+        } @else if (page().items.length === 0) {
+          <div class="column-state">
+            @if (selectedAccount()?.initial_sync_state === 'pending') {
+              <h2>Initial sync not run</h2>
+              <p>Use Sync now to import the bounded recent history.</p>
+            } @else if (selectedAccount()?.initial_sync_state === 'in_progress' || syncing()) {
+              <h2>Syncing mailbox</h2>
+              <p>Conversations will appear after the backend finishes.</p>
+            } @else if (selectedAccount()?.initial_sync_state === 'failed') {
+              <h2>Sync failed</h2>
+              <p>The safe account status above explains the next action.</p>
+            } @else if (search().trim()) {
+              <h2>No matches</h2>
+              <p>Try a different sender, subject, or snippet.</p>
+            } @else {
+              <h2>Inbox is empty</h2>
+              <p>No synchronized conversations match this mailbox yet.</p>
+            }
+          </div>
+        } @else {
+          <div class="conversation-list">
+            @for (thread of page().items; track thread.id) {
+              <button
+                class="conversation-row"
+                type="button"
+                [class.selected]="selectedThreadId() === thread.id"
+                [class.crm-unread]="thread.crm_unread"
+                (click)="selectThread(thread)"
+              >
+                <div class="row-heading">
+                  <strong>{{ threadSender(thread) }}</strong>
+                  <time [attr.datetime]="thread.last_message_at">{{ thread.last_message_at | date: 'short' }}</time>
+                </div>
+                <span class="subject">{{ thread.subject || '(No subject)' }}</span>
+                <span class="snippet">{{ thread.snippet || 'No preview available' }}</span>
+                <span class="row-indicators">
+                  @if (thread.crm_unread) { <span class="indicator crm">Unread in CRM</span> }
+                  @if (thread.provider_unread) { <span class="indicator provider">Unread in Gmail</span> }
+                  @if (thread.message_count > 1) { <span>{{ thread.message_count }} messages</span> }
+                </span>
+              </button>
+            }
+          </div>
+          <footer class="pagination">
+            <button type="button" [disabled]="page().page <= 1" (click)="previousPage()">Previous</button>
+            <span>Page {{ page().page }} of {{ page().pages || 1 }} · {{ page().total }} conversations</span>
+            <button type="button" [disabled]="page().page >= page().pages" (click)="nextPage()">Next</button>
+          </footer>
+        }
+      </section>
+
+      <section class="reading-column" aria-label="Conversation detail">
+        <button class="back-button" type="button" (click)="backToList()">← Back to conversations</button>
+        @if (detailLoading()) {
+          <div class="column-state" role="status">Loading conversation…</div>
+        } @else if (detailError()) {
+          <div class="column-state error" role="alert">{{ detailError() }}</div>
+        } @else if (detail(); as conversation) {
+          <header class="thread-header">
+            <div>
+              <h2>{{ conversation.thread.subject || '(No subject)' }}</h2>
+              <p>{{ conversation.thread.message_count }} message{{ conversation.thread.message_count === 1 ? '' : 's' }}</p>
+            </div>
+            <div class="unread-legend">
+              <span>CRM: {{ conversation.thread.crm_unread ? 'unread' : 'read' }}</span>
+              <span>Gmail label: {{ conversation.thread.provider_unread ? 'unread' : 'not unread' }}</span>
+            </div>
+          </header>
+          <p class="read-note">Opening a conversation marks it read in PowerLead CRM only. Gmail labels are not changed.</p>
+
+          <div class="message-stack">
+            @for (message of conversation.messages; track message.id) {
+              <article class="email-message" [class.outgoing]="message.direction === 'outbound'">
+                <header>
+                  <div>
+                    <strong>
+                      {{ message.direction === 'outbound' ? selectedAccount()?.verified_email : participantLabel(message.sender) }}
+                    </strong>
+                    <span class="direction">{{ message.direction }}</span>
+                  </div>
+                  <time [attr.datetime]="message.message_at">{{ message.message_at | date: 'medium' }}</time>
+                </header>
+                <p class="recipient-summary">
+                  To:
+                  @for (recipient of message.recipients; track recipient.email; let last = $last) {
+                    {{ recipient.name || recipient.email }}{{ last ? '' : ', ' }}
+                  }
+                </p>
+                @if (!message.provider_available) {
+                  <p class="provider-removed">This message is no longer available from Gmail.</p>
+                }
+                @if (message.body_html_sanitized) {
+                  <div class="email-body html-body" [innerHTML]="safeBody(message)"></div>
+                } @else {
+                  <div class="email-body plain-body">{{ message.body_text || message.snippet }}</div>
+                }
+                @if (message.attachments.length) {
+                  <div class="attachments" aria-label="Attachments">
+                    @for (attachment of message.attachments; track attachment.id) {
+                      <button
+                        type="button"
+                        [disabled]="!!attachmentBusy() || !message.provider_available"
+                        (click)="downloadAttachment(message, attachment)"
+                      >
+                        <span>{{ attachment.filename }}</span>
+                        <small>{{ formatBytes(attachment.size_bytes) }}</small>
+                        <strong>{{ attachmentBusy() === attachment.id ? 'Downloading…' : 'Download' }}</strong>
+                      </button>
+                    }
+                  </div>
+                }
+              </article>
+            }
+          </div>
+
+          @if (attachmentError()) {
+            <p class="inline-error" role="alert">{{ attachmentError() }}</p>
+          }
+
+          <section class="reply-composer" aria-labelledby="reply-title">
+            <div class="composer-heading">
+              <div>
+                <h3 id="reply-title">Plain-text reply</h3>
+                @if (replyRecipient(); as recipient) {
+                  <p>From {{ selectedAccount()?.verified_email }} to {{ recipient.name || recipient.email }} &lt;{{ recipient.email }}&gt;</p>
+                } @else {
+                  <p>No backend-supported reply recipient is available in this thread.</p>
+                }
+              </div>
+              <span>No Reply All, Forward, or attachments</span>
+            </div>
+            <textarea
+              rows="6"
+              maxlength="100000"
+              aria-label="Reply body"
+              placeholder="Write a plain-text reply"
+              [ngModel]="draft()"
+              [disabled]="!!pendingReply()"
+              (ngModelChange)="updateDraft($event)"
+            ></textarea>
+            @if (replyMessage()) {
+              <p
+                class="reply-status"
+                [class.failed]="replyStatusClass() === 'failed'"
+                [class.unknown]="replyStatusClass() === 'unknown'"
+                [class.sent]="replyStatusClass() === 'sent'"
+                role="status"
+              >{{ replyMessage() }}</p>
+            }
+            <div class="composer-actions">
+              @if (pendingReply()) {
+                <button class="secondary-button" type="button" (click)="recheckReply()">Check status</button>
+              }
+              <button
+                class="primary-button"
+                type="button"
+                [disabled]="
+                  !!pendingReply() ||
+                  !draft().trim() ||
+                  !replyRecipient() ||
+                  !selectedAccount()?.can_reply ||
+                  selectedAccount()?.connection_state !== 'connected'
+                "
+                (click)="sendReply()"
+              >
+                {{ pendingReply() ? 'Sending…' : 'Send reply' }}
+              </button>
+            </div>
+          </section>
+        } @else {
+          <div class="column-state select-state">
+            <h2>Select a conversation</h2>
+            <p>Choose a synchronized thread to read messages and reply.</p>
+          </div>
+        }
+      </section>
+    </div>
+
+    <p class="history-note">
+      This is synchronized CRM history, not a live Gmail view. Initial import is bounded to 30 days
+      and 500 messages by default. Automatic background sync depends on the scheduled backend command.
+    </p>
+  }
+</section>

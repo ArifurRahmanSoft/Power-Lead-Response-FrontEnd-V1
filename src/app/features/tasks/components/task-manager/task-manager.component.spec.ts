@@ -8,6 +8,8 @@ import { provideRouter } from '@angular/router';
 import { API_CONFIG } from '../../../../core/config/api.config';
 import { AuthUser, PermissionKey, PERMISSIONS } from '../../../../core/models/auth.models';
 import { AuthService } from '../../../../core/services/auth.service';
+import { WorkspaceTimezoneService } from '../../../../core/services/workspace-timezone.service';
+import { of } from 'rxjs';
 import { LeadTask } from '../../models/task.models';
 import { TaskManagerComponent } from './task-manager.component';
 
@@ -80,6 +82,16 @@ describe('TaskManagerComponent', () => {
             hasPermission: (permission: PermissionKey) => permissions.has(permission),
           },
         },
+        {
+          provide: WorkspaceTimezoneService,
+          useValue: {
+            timezone: () => 'Asia/Dhaka',
+            configured: () => true,
+            status: () => 'configured',
+            revision: () => 1,
+            refresh: () => of({ timezone: 'Asia/Dhaka', configured: true, row_version: 1 }),
+          },
+        },
       ],
     });
     http = TestBed.inject(HttpTestingController);
@@ -120,7 +132,7 @@ describe('TaskManagerComponent', () => {
         title: 'Call again',
       }),
     );
-    expect(request.request.body.due_at).toMatch(/(?:Z|[+-]\d{2}:\d{2})$/);
+    expect(request.request.body.due_at).toBe('2026-10-14T09:00:00+06:00');
     expect(component.saving()).toBe(true);
     request.flush({ success: true, message: 'Lead task created', data: task() });
     flushTasks([task()]);

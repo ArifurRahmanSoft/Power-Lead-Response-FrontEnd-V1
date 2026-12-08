@@ -38,6 +38,12 @@ class FakeSettingsService {
           permission_keys: ['leads.view', 'leads.update'],
         },
         {
+          key: 'follow_ups',
+          label: 'Follow-ups',
+          actions: ['view', 'create', 'update', 'assign'],
+          permission_keys: ['leads.view', 'leads.update', 'leads.update', 'leads.assign'],
+        },
+        {
           key: 'settings.roles',
           label: 'Role Setup',
           actions: ['view', 'create'],
@@ -106,6 +112,24 @@ describe('MenuPermissionsComponent', () => {
     const permission = root.querySelector<HTMLInputElement>('input[aria-label="Role Setup view"]')!;
     expect(permission.checked).toBe(true);
     expect(permission.disabled).toBe(true);
+  });
+
+  it('saves Follow-ups using the backend catalog permission mapping', () => {
+    const fixture = TestBed.createComponent(MenuPermissionsComponent);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const create = root.querySelector<HTMLInputElement>('input[aria-label="Follow-ups create"]')!;
+
+    create.checked = true;
+    create.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    clickButton(root, 'Save permissions');
+
+    expect(settings.saved?.permission_keys).toContain('leads.view');
+    expect(settings.saved?.permission_keys).toContain('leads.update');
+    expect(settings.saved?.permission_keys.some((key) => key.startsWith('follow_ups.'))).toBe(
+      false,
+    );
   });
 });
 

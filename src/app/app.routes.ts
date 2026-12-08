@@ -66,9 +66,34 @@ export const routes: Routes = [
       ),
     children: [
       { path: '', pathMatch: 'full', redirectTo: 'overview' },
-      featureRoute('overview', 'Overview', 'Workspace performance at a glance.', [
-        PERMISSIONS.overviewView,
-      ]),
+      {
+        path: 'overview',
+        canActivate: [permissionGuard],
+        data: {
+          requiredPermissions: [PERMISSIONS.leadsView],
+          requiredAnyPermissions: [PERMISSIONS.dashboardRead, PERMISSIONS.overviewView],
+        },
+        loadComponent: () =>
+          import('./features/reporting/pages/dashboard/dashboard.component').then(
+            (component) => component.DashboardComponent,
+          ),
+        title: 'Dashboard | PowerLead',
+      },
+      {
+        path: 'reports',
+        pathMatch: 'full',
+        redirectTo: 'reports/lead-acquisition',
+      },
+      {
+        path: 'reports/:report',
+        canActivate: [permissionGuard],
+        data: { requiredPermissions: [PERMISSIONS.reportsView, PERMISSIONS.leadsView] },
+        loadComponent: () =>
+          import('./features/reporting/pages/reports/reports.component').then(
+            (component) => component.ReportsComponent,
+          ),
+        title: 'Reports | PowerLead',
+      },
       {
         path: 'leads',
         canActivate: [permissionGuard],
@@ -80,14 +105,36 @@ export const routes: Routes = [
         title: 'Leads | PowerLead',
       },
       {
-        path: 'leads/new',
+        path: 'leads/all',
         canActivate: [permissionGuard],
         data: { requiredPermissions: [PERMISSIONS.leadsView] },
+        loadComponent: () =>
+          import('./features/leads/pages/all-leads/all-leads.component').then(
+            (component) => component.AllLeadsComponent,
+          ),
+        title: 'All Leads | PowerLead',
+      },
+      {
+        path: 'leads/communications',
+        canActivate: [permissionGuard],
+        data: { requiredPermissions: [PERMISSIONS.leadsView] },
+        loadComponent: () =>
+          import('./features/leads/pages/lead-communication/lead-communication.component').then(
+            (component) => component.LeadCommunicationComponent,
+          ),
+        title: 'Lead Communication | PowerLead',
+      },
+      {
+        path: 'leads/new',
+        canActivate: [permissionGuard],
+        data: {
+          requiredPermissions: [PERMISSIONS.leadsCreate, PERMISSIONS.leadsAssign],
+        },
         loadComponent: () =>
           import('./features/leads/pages/lead-form-page/lead-form-page.component').then(
             (component) => component.LeadFormPageComponent,
           ),
-        title: 'Create lead | PowerLead',
+        title: 'Create clinic lead | PowerLead',
       },
       {
         path: 'leads/import',
@@ -120,6 +167,70 @@ export const routes: Routes = [
         title: 'Lead details | PowerLead',
       },
       {
+        path: 'follow-ups',
+        canActivate: [permissionGuard],
+        data: { requiredPermissions: [PERMISSIONS.leadsView] },
+        loadComponent: () =>
+          import('./features/follow-ups/pages/follow-up-list/follow-up-list.component').then(
+            (component) => component.FollowUpListComponent,
+          ),
+        title: 'Follow-ups | PowerLead',
+      },
+      {
+        path: 'bookings',
+        canActivate: [permissionGuard],
+        data: { requiredPermissions: [PERMISSIONS.leadsView] },
+        loadComponent: () =>
+          import('./features/bookings/pages/booking-list/booking-list.component').then(
+            (component) => component.BookingListComponent,
+          ),
+        title: 'Bookings | PowerLead',
+      },
+      {
+        path: 'patients',
+        canActivate: [permissionGuard],
+        data: { requiredPermissions: [PERMISSIONS.customersView] },
+        loadComponent: () =>
+          import('./features/customers/pages/customer-list/customer-list.component').then(
+            (component) => component.CustomerListComponent,
+          ),
+        title: 'Patients | PowerLead',
+      },
+      {
+        path: 'patients/new',
+        canActivate: [permissionGuard],
+        canDeactivate: [pendingChangesGuard],
+        data: { requiredPermissions: [PERMISSIONS.customersCreate] },
+        loadComponent: () =>
+          import('./features/customers/pages/customer-form-page/customer-form-page.component').then(
+            (component) => component.CustomerFormPageComponent,
+          ),
+        title: 'Create Patient | PowerLead',
+      },
+      {
+        path: 'patients/:id/edit',
+        canActivate: [permissionGuard],
+        canDeactivate: [pendingChangesGuard],
+        data: {
+          requiredPermissions: [PERMISSIONS.customersView, PERMISSIONS.customersUpdate],
+        },
+        loadComponent: () =>
+          import('./features/customers/pages/customer-form-page/customer-form-page.component').then(
+            (component) => component.CustomerFormPageComponent,
+          ),
+        title: 'Edit Patient | PowerLead',
+      },
+      {
+        path: 'patients/:id',
+        canActivate: [permissionGuard],
+        data: { requiredPermissions: [PERMISSIONS.customersView] },
+        loadComponent: () =>
+          import('./features/customers/pages/customer-detail/customer-detail.component').then(
+            (component) => component.CustomerDetailComponent,
+          ),
+        title: 'Patient details | PowerLead',
+      },
+      {
         path: 'customers',
         canActivate: [permissionGuard],
         data: { requiredPermissions: [PERMISSIONS.customersView] },
@@ -127,7 +238,7 @@ export const routes: Routes = [
           import('./features/customers/pages/customer-list/customer-list.component').then(
             (component) => component.CustomerListComponent,
           ),
-        title: 'Customers | PowerLead',
+        title: 'Patients | PowerLead',
       },
       {
         path: 'customers/new',
@@ -138,7 +249,7 @@ export const routes: Routes = [
           import('./features/customers/pages/customer-form-page/customer-form-page.component').then(
             (component) => component.CustomerFormPageComponent,
           ),
-        title: 'Create customer | PowerLead',
+        title: 'Create Patient | PowerLead',
       },
       {
         path: 'customers/:id/edit',
@@ -151,7 +262,7 @@ export const routes: Routes = [
           import('./features/customers/pages/customer-form-page/customer-form-page.component').then(
             (component) => component.CustomerFormPageComponent,
           ),
-        title: 'Edit customer | PowerLead',
+        title: 'Edit Patient | PowerLead',
       },
       {
         path: 'customers/:id',
@@ -161,7 +272,7 @@ export const routes: Routes = [
           import('./features/customers/pages/customer-detail/customer-detail.component').then(
             (component) => component.CustomerDetailComponent,
           ),
-        title: 'Customer details | PowerLead',
+        title: 'Patient details | PowerLead',
       },
       { path: 'tasks', pathMatch: 'full', redirectTo: 'tasks/my' },
       taskRoute('tasks/my', 'My Tasks', 'mine'),
@@ -219,6 +330,17 @@ export const routes: Routes = [
           ),
         title: 'Instagram Messages | PowerLead',
       },
+      {
+        path: 'messages/receive-mail',
+        canActivate: [permissionGuard],
+        canDeactivate: [pendingChangesGuard],
+        data: { requiredPermissions: [PERMISSIONS.mailInboxView] },
+        loadComponent: () =>
+          import('./features/mail/receive-mail/receive-mail.component').then(
+            (component) => component.ReceiveMailComponent,
+          ),
+        title: 'Receive Mail | PowerLead',
+      },
       { path: 'mail', pathMatch: 'full', redirectTo: 'mail/sender-accounts' },
       {
         path: 'mail/sender-accounts',
@@ -229,6 +351,16 @@ export const routes: Routes = [
             (component) => component.SenderAccountsComponent,
           ),
         title: 'Sender Accounts | PowerLead',
+      },
+      {
+        path: 'mail/receiver-accounts',
+        canActivate: [permissionGuard],
+        data: { requiredPermissions: [PERMISSIONS.mailReceiversView] },
+        loadComponent: () =>
+          import('./features/mail/receiver-accounts/receiver-accounts.component').then(
+            (component) => component.ReceiverAccountsComponent,
+          ),
+        title: 'Receiver Accounts | PowerLead',
       },
       {
         path: 'mail/templates',
@@ -263,11 +395,22 @@ export const routes: Routes = [
           ),
         title: 'Edit Mail Template | PowerLead',
       },
+      { path: 'configure', pathMatch: 'full', redirectTo: 'configure/services' },
+      {
+        path: 'configure/services',
+        canActivate: [permissionGuard],
+        data: { requiredPermissions: [PERMISSIONS.servicesView] },
+        loadComponent: () =>
+          import('./features/configure/services/services.component').then(
+            (component) => component.ServicesComponent,
+          ),
+        title: 'Service Configuration | PowerLead',
+      },
       {
         path: 'settings',
-        canActivate: [permissionGuard],
         data: {
           requiredPermissions: [
+            PERMISSIONS.tenantSettingsManage,
             PERMISSIONS.settingsRolesView,
             PERMISSIONS.settingsUsersView,
             PERMISSIONS.settingsMenuPermissionsView,
@@ -287,6 +430,14 @@ export const routes: Routes = [
                 (component) => component.SettingsHomeComponent,
               ),
             title: 'Settings | PowerLead',
+          },
+          {
+            path: 'date-time',
+            loadComponent: () =>
+              import('./features/settings/date-time/date-time.component').then(
+                (component) => component.DateTimeSettingsComponent,
+              ),
+            title: 'Date & Time | PowerLead',
           },
           {
             path: 'roles',

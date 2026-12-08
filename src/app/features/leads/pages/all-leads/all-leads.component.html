@@ -1,0 +1,213 @@
+<header class="lead-page-header all-leads-header">
+  <div>
+    <p class="eyebrow">Complete lead history</p>
+    <h1>All Leads</h1>
+    <p>View active, converted, and closed Lead records available to your workspace access.</p>
+  </div>
+  @if (response()) {
+    <span class="all-leads-scope">{{ scopeLabel() }}</span>
+  }
+</header>
+
+<form
+  class="lead-filter-panel all-leads-filter-panel"
+  [formGroup]="filters"
+  (ngSubmit)="applyFilters()"
+>
+  <div class="filter-panel-heading">
+    <div>
+      <p class="eyebrow">All Leads finder</p>
+      <h2>Search and filter</h2>
+    </div>
+    <div class="filter-actions">
+      <button class="secondary-button" type="button" (click)="resetFilters()">Reset</button>
+      <button class="primary-button" type="submit">Apply filters</button>
+    </div>
+  </div>
+
+  <label class="search-wide">
+    Search
+    <input formControlName="search" placeholder="Name, tracking ID, phone, or email" />
+  </label>
+  <label>
+    Conversion
+    <select formControlName="conversion">
+      <option value="all">All</option>
+      <option value="converted">Converted</option>
+      <option value="not_converted">Not converted</option>
+    </select>
+  </label>
+
+  <details class="all-leads-secondary-filters">
+    <summary>More filters</summary>
+    <div class="secondary-filter-grid">
+      <label>
+        Service
+        <select formControlName="serviceId">
+          <option value="">All services</option>
+          @for (service of services(); track service.id) {
+            <option [value]="service.id">{{ service.label }}</option>
+          }
+        </select>
+      </label>
+      <label>
+        Lifecycle status
+        <select formControlName="status">
+          <option value="">All statuses</option>
+          @for (status of statuses; track status) {
+            <option [value]="status">{{ label(status) }}</option>
+          }
+        </select>
+      </label>
+      <label>
+        Current Position
+        <select formControlName="operationalPosition">
+          <option value="">All positions</option>
+          @for (position of operationalPositions; track position.value) {
+            <option [value]="position.value">{{ position.label }}</option>
+          }
+        </select>
+      </label>
+      @if (auth.hasPermission(permissions.leadsAssign)) {
+        <label>
+          Assigned To
+          <select formControlName="assignedUserId">
+            <option value="">All assignees</option>
+            @for (assignee of assignees(); track assignee.id) {
+              <option [value]="assignee.id">{{ assignee.label }}</option>
+            }
+          </select>
+        </label>
+        <label>
+          Scope
+          <select formControlName="scope">
+            <option value="">Backend default</option>
+            <option value="own">My Leads</option>
+            <option value="team">Team Leads</option>
+          </select>
+        </label>
+      }
+    </div>
+    @if (selectorError()) {
+      <p class="filter-state error">{{ selectorError() }}</p>
+    }
+  </details>
+</form>
+
+@if (response(); as context) {
+  <div class="all-leads-meta">
+    <span>{{ context.scope_description }}</span>
+    <span>{{ total() }} Lead{{ total() === 1 ? '' : 's' }}</span>
+  </div>
+}
+
+<section class="lead-panel" aria-label="All Leads results">
+  @if (loading()) {
+    <div class="lead-state" role="status">Loading All Leads…</div>
+  } @else if (permissionDenied()) {
+    <div class="lead-state error" role="alert">
+      <strong>Permission denied</strong>
+      <p>{{ errorMessage() }}</p>
+    </div>
+  } @else if (errorMessage()) {
+    <div class="lead-state error" role="alert">
+      <strong>{{ scopeUnauthorized() ? 'Scope unavailable' : 'Unable to load All Leads' }}</strong>
+      <p>{{ errorMessage() }}</p>
+      <button class="secondary-button" type="button" (click)="retry()">Try again</button>
+    </div>
+  } @else if (items().length === 0) {
+    <div class="lead-state">
+      <strong>No Leads found</strong>
+      <p>Try changing the filters.</p>
+    </div>
+  } @else {
+    <div class="lead-table-wrap lead-list-table-wrap all-leads-table">
+      <table aria-label="All Leads">
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Mobile</th>
+            <th>Email</th>
+            <th>Service</th>
+            <th>Status</th>
+            <th>Current Position</th>
+            <th>Assigned To</th>
+            <th class="actions-column">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (lead of items(); track lead.id) {
+            <tr>
+              <td data-label="Name" [title]="lead.name">
+                <strong>{{ lead.name || '—' }}</strong>
+                @if (lead.tracking_id) {
+                  <small class="cell-secondary">{{ lead.tracking_id }}</small>
+                }
+              </td>
+              <td data-label="Mobile" [title]="lead.phone || ''">{{ lead.phone || '—' }}</td>
+              <td data-label="Email" [title]="lead.email || ''">{{ lead.email || '—' }}</td>
+              <td data-label="Service" [title]="lead.service_interest?.label || ''">
+                {{ lead.service_interest?.label || '—' }}
+              </td>
+              <td data-label="Status">
+                <span class="lead-badge status-{{ lead.lifecycle_status }}">
+                  {{ label(lead.lifecycle_status) }}
+                </span>
+              </td>
+              <td data-label="Current Position" class="operational-position-cell">
+                @if (lead.operational_summary?.position_label) {
+                  <span
+                    class="operational-position position-{{
+                      lead.operational_summary.position_code
+                    }}"
+                  >
+                    {{ lead.operational_summary.position_label }}
+                  </span>
+                } @else {
+                  <span class="operational-unavailable">—</span>
+                }
+              </td>
+              <td data-label="Assigned To" [title]="lead.assigned_user?.label || ''">
+                {{ lead.assigned_user?.label || 'Unassigned' }}
+              </td>
+              <td data-label="Actions" class="actions-column">
+                <div class="row-actions">
+                  @if (lead.can_view_lead) {
+                    <a
+                      class="row-action row-action-view"
+                      [routerLink]="['/leads', lead.id]"
+                      [queryParams]="returnQueryParams()"
+                      >View Details</a
+                    >
+                  }
+                  @if (canViewPatient(lead)) {
+                    <a
+                      class="row-action row-action-edit"
+                      [routerLink]="['/patients', lead.patient_reference!.id]"
+                      [queryParams]="returnQueryParams()"
+                      >View Patient</a
+                    >
+                  }
+                  @if (!lead.can_view_lead && !canViewPatient(lead)) {
+                    <span aria-label="No available actions">—</span>
+                  }
+                </div>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <div class="lead-pagination">
+      <span>Page {{ page() }} of {{ pageCount() }} · {{ total() }} Leads</span>
+      <div>
+        <button type="button" [disabled]="page() <= 1" (click)="goToPage(page() - 1)">
+          Previous
+        </button>
+        <button type="button" [disabled]="page() >= pageCount()" (click)="goToPage(page() + 1)">
+          Next
+        </button>
+      </div>
+    </div>
+  }
+</section>

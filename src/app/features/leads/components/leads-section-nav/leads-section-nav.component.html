@@ -1,0 +1,12 @@
+<nav class="leads-section-nav" aria-label="Leads views">
+  <a [routerLink]="leadListLink" [attr.aria-current]="active === 'list' ? 'page' : null">
+    Lead list
+  </a>
+  <a
+    routerLink="/leads/communications"
+    [queryParams]="communicationQueryParams"
+    [attr.aria-current]="active === 'communication' ? 'page' : null"
+  >
+    Communication
+  </a>
+</nav>

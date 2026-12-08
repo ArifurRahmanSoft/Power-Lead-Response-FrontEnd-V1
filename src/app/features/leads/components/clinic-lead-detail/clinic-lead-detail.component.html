@@ -1,0 +1,229 @@
+@if (loading()) {
+  <section class="detail-card clinic-intake-card" aria-busy="true">
+    <p class="lead-state" role="status">Checking for clinic intake details&hellip;</p>
+  </section>
+} @else if (errorMessage()) {
+  <section class="detail-card clinic-intake-card">
+    <div class="lead-state error" role="alert">
+      <strong>Clinic intake could not be loaded.</strong>
+      <p>{{ errorMessage() }}</p>
+      <button class="secondary-button" type="button" (click)="load()">Try again</button>
+    </div>
+  </section>
+} @else if (record(); as clinic) {
+  <section class="detail-card clinic-intake-card">
+    <div class="clinic-detail-heading">
+      <div>
+        <p class="eyebrow">Clinic intake</p>
+        <h2>Patient Contact</h2>
+      </div>
+      <span class="lead-badge"
+        >Intake: {{ selectionLabel(clinic.intake.initial_lead_status) }}</span
+      >
+    </div>
+    <dl class="detail-grid">
+      <div>
+        <dt>Legal name</dt>
+        <dd>{{ clinic.first_name }} {{ clinic.last_name }}</dd>
+      </div>
+      <div>
+        <dt>WhatsApp number</dt>
+        <dd>{{ value(clinic.whatsapp_number) }}</dd>
+      </div>
+      <div>
+        <dt>Date of birth</dt>
+        <dd>{{ clinic.intake.date_of_birth }}</dd>
+      </div>
+      <div>
+        <dt>Contact method</dt>
+        <dd>
+          {{
+            clinic.intake.contact_method === 'phone_call'
+              ? 'Phone call'
+              : clinic.intake.contact_method === 'text_message'
+                ? 'Text message'
+                : 'Email'
+          }}
+        </dd>
+      </div>
+      <div>
+        <dt>Phone</dt>
+        <dd>{{ clinic.phone }}</dd>
+      </div>
+      <div>
+        <dt>Email</dt>
+        <dd>{{ value(clinic.email) }}</dd>
+      </div>
+      <div>
+        <dt>Best contact time</dt>
+        <dd>{{ selectionLabel(clinic.intake.best_contact_time) }}</dd>
+      </div>
+      <div>
+        <dt>Preferred language</dt>
+        <dd>{{ selectionLabel(clinic.intake.preferred_language) }}</dd>
+      </div>
+      <div>
+        <dt>Voicemail permission</dt>
+        <dd>{{ yesNo(clinic.intake.okay_voicemail) }}</dd>
+      </div>
+      <div>
+        <dt>Care-related SMS consent</dt>
+        <dd>{{ yesNo(clinic.intake.okay_sms) }}</dd>
+      </div>
+    </dl>
+  </section>
+
+  <section class="detail-card clinic-intake-card">
+    <h2>Inquiry &amp; Routing</h2>
+    <dl class="detail-grid">
+      <div>
+        <dt>Lead source</dt>
+        <dd>{{ selectionLabel(clinic.intake.lead_source) }}</dd>
+      </div>
+      <div>
+        <dt>Received on</dt>
+        <dd>{{ clinic.intake.received_at | date: 'medium' }}</dd>
+      </div>
+      <div>
+        <dt>Service interest</dt>
+        <dd>{{ selectionLabel(clinic.intake.service_interest) }}</dd>
+      </div>
+      <div>
+        <dt>Primary concern</dt>
+        <dd>{{ selectionLabel(clinic.intake.primary_concern) }}</dd>
+      </div>
+      <div>
+        <dt>Assigned owner</dt>
+        <dd>{{ assignedOwnerLabel() || clinic.assigned_owner_id }}</dd>
+      </div>
+      <div>
+        <dt>Initial intake status</dt>
+        <dd>{{ selectionLabel(clinic.intake.initial_lead_status) }}</dd>
+      </div>
+      <div class="full">
+        <dt>Inquiry summary</dt>
+        <dd class="preserve-lines">{{ value(clinic.intake.inquiry_summary) }}</dd>
+      </div>
+      @if (clinic.intake.referrer_name || clinic.intake.referrer_organization) {
+        <div>
+          <dt>Referrer</dt>
+          <dd>{{ value(clinic.intake.referrer_name) }}</dd>
+        </div>
+        <div>
+          <dt>Referrer role</dt>
+          <dd>{{ selectionLabel(clinic.intake.referrer_role) }}</dd>
+        </div>
+        <div>
+          <dt>Organization</dt>
+          <dd>{{ value(clinic.intake.referrer_organization) }}</dd>
+        </div>
+        <div>
+          <dt>Referrer phone</dt>
+          <dd>{{ value(clinic.intake.referrer_phone) }}</dd>
+        </div>
+        <div>
+          <dt>Referral consent</dt>
+          <dd>{{ yesNo(clinic.intake.patient_referral_consent) }}</dd>
+        </div>
+      }
+    </dl>
+  </section>
+
+  <section class="detail-card clinic-intake-card">
+    <h2>Preparation Snapshot</h2>
+    <dl class="detail-grid">
+      <div>
+        <dt>Diagnosis status</dt>
+        <dd>{{ selectionLabel(clinic.intake.diagnosis_status) }}</dd>
+      </div>
+      <div>
+        <dt>Current mental health provider</dt>
+        <dd>{{ selectionLabel(clinic.intake.current_provider_status) }}</dd>
+      </div>
+      <div>
+        <dt>Prior medication trials</dt>
+        <dd>{{ selectionLabel(clinic.intake.medication_trial_status) }}</dd>
+      </div>
+      <div>
+        <dt>Prior psychotherapy</dt>
+        <dd>{{ selectionLabel(clinic.intake.psychotherapy_status) }}</dd>
+      </div>
+      <div>
+        <dt>Previous TMS</dt>
+        <dd>{{ selectionLabel(clinic.intake.previous_tms) }}</dd>
+      </div>
+      <div>
+        <dt>Insurance status</dt>
+        <dd>{{ selectionLabel(clinic.intake.insurance_status) }}</dd>
+      </div>
+    </dl>
+  </section>
+
+  <details class="detail-card clinic-intake-card clinic-detail-flags">
+    <summary>
+      <strong>Clinical Review Flags</strong><span>Expand reported review context</span>
+    </summary>
+    <dl class="detail-grid">
+      <div>
+        <dt>Metal or implanted device concern</dt>
+        <dd>{{ selectionLabel(clinic.intake.implant_flag) }}</dd>
+      </div>
+      <div>
+        <dt>Seizure / neurological history</dt>
+        <dd>{{ selectionLabel(clinic.intake.neurological_flag) }}</dd>
+      </div>
+      <div class="full">
+        <dt>Clinical handoff note</dt>
+        <dd class="preserve-lines">{{ value(clinic.intake.clinical_handoff_note) }}</dd>
+      </div>
+    </dl>
+  </details>
+
+  <section class="detail-card clinic-intake-card">
+    <h2>Safety &amp; Next Action</h2>
+    <dl class="detail-grid">
+      <div>
+        <dt>Urgent safety concern</dt>
+        <dd>{{ selectionLabel(clinic.intake.safety_flag) }}</dd>
+      </div>
+      <div>
+        <dt>Next action</dt>
+        <dd>{{ selectionLabel(clinic.intake.next_action) }}</dd>
+      </div>
+      <div>
+        <dt>Follow-up due</dt>
+        <dd>{{ clinic.intake.follow_up_due | date: 'medium' }}</dd>
+      </div>
+      <div class="full">
+        <dt>Internal note</dt>
+        <dd class="preserve-lines">{{ value(clinic.intake.internal_note) }}</dd>
+      </div>
+    </dl>
+  </section>
+
+  <section class="detail-card clinic-intake-card clinic-audit">
+    <h2>Clinic intake audit</h2>
+    <dl class="detail-grid">
+      <div>
+        <dt>Entered by</dt>
+        <dd>{{ clinic.intake.entered_by_user_id }}</dd>
+      </div>
+      <div>
+        <dt>Created</dt>
+        <dd>{{ clinic.intake.created_at | date: 'medium' }}</dd>
+      </div>
+      <div>
+        <dt>Updated by</dt>
+        <dd>{{ clinic.intake.updated_by_user_id }}</dd>
+      </div>
+      <div>
+        <dt>Updated</dt>
+        <dd>{{ clinic.intake.updated_at | date: 'medium' }}</dd>
+      </div>
+      <div>
+        <dt>Lead row version</dt>
+        <dd>{{ clinic.row_version }}</dd>
+      </div>
+    </dl>
+  </section>
+}

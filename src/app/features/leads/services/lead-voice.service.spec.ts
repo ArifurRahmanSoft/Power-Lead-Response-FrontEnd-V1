@@ -38,4 +38,36 @@ describe('LeadVoiceService', () => {
       review_warnings: [],
     });
   });
+
+  it('uses clinic mode with paired temporal context and no manual multipart header', () => {
+    const blob = new Blob(['clinic voice'], { type: 'audio/webm;codecs=opus' });
+    service
+      .extractClinic(
+        { blob, mimeType: blob.type, filename: 'lead-voice.webm' },
+        {
+          referenceTimestamp: '2026-11-22T06:30:00.000Z',
+          timezone: 'Asia/Dhaka',
+        },
+      )
+      .subscribe();
+
+    const request = http.expectOne(`${API_CONFIG.baseUrl}/leads/voice-extract`);
+    expect(request.request.method).toBe('POST');
+    expect(request.request.headers.has('Content-Type')).toBe(false);
+    const body = request.request.body as FormData;
+    expect(body.get('mode')).toBe('clinic');
+    expect(body.get('reference_timestamp')).toBe('2026-11-22T06:30:00.000Z');
+    expect(body.get('timezone')).toBe('Asia/Dhaka');
+    expect(body.getAll('audio')).toHaveLength(1);
+    expect([...body.keys()]).toEqual(['audio', 'mode', 'reference_timestamp', 'timezone']);
+    request.flush({
+      mode: 'clinic',
+      transcript: 'Synthetic clinic lead',
+      extracted_fields: {},
+      unresolved_issues: [],
+      field_provenance: [],
+      confirmation_required: [],
+      review_warnings: [],
+    });
+  });
 });

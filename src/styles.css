@@ -1,4 +1,5 @@
 @import './app/features/leads/leads.css';
+@import './app/features/bookings/pages/booking-list/booking-actions.css';
 
 :root {
   color-scheme: light;

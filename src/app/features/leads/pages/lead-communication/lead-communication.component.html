@@ -1,0 +1,444 @@
+<div class="communication-page">
+  <header class="lead-page-header communication-header">
+    <div>
+      <p class="eyebrow">Lead management</p>
+      <h1>Communication</h1>
+      <p>Review each active Lead's recorded contact history and next scheduled actions.</p>
+    </div>
+  </header>
+
+  <app-leads-section-nav active="communication" [leadListLink]="leadListUrl()" />
+
+  <form class="communication-filters" [formGroup]="filters" (ngSubmit)="applyFilters()">
+    <div class="communication-filter-heading">
+      <div>
+        <p class="eyebrow">Communication finder</p>
+        <h2>Find Leads by contact activity</h2>
+        <p>Date filters use clinic calendar days. Times display in {{ displayTimezoneLabel() }}.</p>
+      </div>
+      <div class="communication-filter-actions">
+        <button class="secondary-button" type="button" (click)="clearFilters()">Reset</button>
+        <button class="primary-button" type="submit">Apply filters</button>
+      </div>
+    </div>
+
+    <label class="communication-search">
+      Search Leads
+      <input
+        type="search"
+        formControlName="search"
+        placeholder="Name, tracking ID, email, or phone"
+      />
+    </label>
+
+    @if (canFilterByOwner()) {
+      <label>
+        Owner
+        <select formControlName="assignedUserId" [attr.aria-busy]="ownersLoading()">
+          <option value="">All eligible owners</option>
+          @for (owner of owners(); track owner.id) {
+            <option [value]="owner.id">{{ owner.label }}</option>
+          }
+        </select>
+        @if (ownersError()) {
+          <small class="filter-error">{{ ownersError() }}</small>
+        }
+      </label>
+    }
+
+    <label>
+      Method
+      <select formControlName="method" [attr.aria-busy]="optionsLoading()">
+        <option value="">All methods</option>
+        @for (option of options().methods; track option.value) {
+          <option [value]="option.value">{{ methodLabel(option.value) }}</option>
+        }
+      </select>
+    </label>
+
+    <label>
+      Outcome
+      <select formControlName="outcome" [attr.aria-busy]="optionsLoading()">
+        <option value="">All outcomes</option>
+        @for (option of options().outcomes; track option.value) {
+          <option [value]="option.value">{{ outcomeLabel(option.value) }}</option>
+        }
+      </select>
+    </label>
+
+    <label>
+      From date
+      <input type="date" formControlName="dateFrom" />
+    </label>
+
+    <label>
+      To date
+      <input type="date" formControlName="dateTo" />
+    </label>
+
+    @if (optionsError()) {
+      <p class="filter-options-error" role="alert">{{ optionsError() }}</p>
+    }
+  </form>
+
+  <p class="communication-helper">
+    Filters find Leads with matching communication. Counts and latest activity show their full
+    recorded communication history.
+  </p>
+
+  @if (error()) {
+    <section class="communication-alert" role="alert">
+      <div>
+        <strong>Communication records could not be loaded</strong>
+        @if (errorCode() === 'clinic_timezone_not_configured') {
+          <p>Date filtering requires clinic timezone configuration.</p>
+          <p>Clear the date filters to retry the ordinary communication list.</p>
+        } @else {
+          <p>{{ error() }}</p>
+        }
+      </div>
+      <div class="communication-alert-actions">
+        @if (errorCode() === 'clinic_timezone_not_configured') {
+          <button class="secondary-button" type="button" (click)="clearDateFilters()">
+            Clear date filters
+          </button>
+          @if (canManageTimezone()) {
+            <a class="primary-button button-link" routerLink="/settings/date-time">
+              Open Date &amp; Time settings
+            </a>
+          }
+        } @else {
+          <button class="secondary-button" type="button" (click)="retry()">Try again</button>
+        }
+      </div>
+    </section>
+  }
+
+  <section class="communication-results" aria-label="Lead communication results">
+    @if (loading()) {
+      <div class="communication-state" role="status">Loading communication records…</div>
+    } @else if (error()) {
+      <div class="communication-state">Resolve the error above, then retry.</div>
+    } @else if (items().length === 0) {
+      <div class="communication-state">
+        <strong>No matching communication records</strong>
+        <p>Try changing the filters. Leads appear after a qualifying communication is recorded.</p>
+      </div>
+    } @else {
+      <div class="communication-table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Lead</th>
+              <th>Owner</th>
+              <th>Lifetime totals</th>
+              <th>Latest communication</th>
+              <th>Next Follow-up</th>
+              <th>Next Booking</th>
+              <th><span class="visually-hidden">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (lead of items(); track lead.lead_id) {
+              <tr>
+                <td>
+                  @if (lead.capabilities.can_view_lead) {
+                    <a
+                      class="communication-lead-link"
+                      [routerLink]="['/leads', lead.lead_id]"
+                      [queryParams]="{ returnUrl: router.url }"
+                    >
+                      {{ lead.name }}
+                    </a>
+                  } @else {
+                    <strong>{{ lead.name }}</strong>
+                  }
+                  <small>{{ lead.tracking_id }} · {{ humanize(lead.lifecycle_status) }}</small>
+                  @if (lead.service_interest_label) {
+                    <small>{{ lead.service_interest_label }}</small>
+                  }
+                  <div class="communication-contact-lines">
+                    @if (lead.phone) {
+                      <span>Phone: {{ lead.phone }}</span>
+                    }
+                    @if (lead.whatsapp_number) {
+                      <span>WhatsApp: {{ lead.whatsapp_number }}</span>
+                    }
+                    @if (lead.email) {
+                      <span>Email: {{ lead.email }}</span>
+                    }
+                  </div>
+                </td>
+                <td>{{ lead.assigned_owner?.label || 'Unassigned' }}</td>
+                <td>
+                  <strong>{{ lead.total_attempts }} attempts</strong>
+                  <small>{{ lead.connected_count }} connected</small>
+                </td>
+                <td>
+                  <strong>{{ formatInstant(lead.latest_communication_at) }}</strong>
+                  <small
+                    >{{ methodLabel(lead.latest_method) }} ·
+                    {{ outcomeLabel(lead.latest_outcome) }}</small
+                  >
+                  <small>First: {{ formatInstant(lead.first_communication_at) }}</small>
+                </td>
+                <td>
+                  @if (lead.next_pending_follow_up; as followUp) {
+                    <strong>{{ formatInstant(followUp.due_at) }}</strong>
+                    <small
+                      >{{ humanize(followUp.status) }} ·
+                      {{ methodLabel(followUp.contact_method) }}</small
+                    >
+                    <small>{{ followUp.assigned_user.label }}</small>
+                  } @else {
+                    <span class="muted-value">None pending</span>
+                  }
+                </td>
+                <td>
+                  @if (lead.next_active_booking; as booking) {
+                    <strong>{{ formatInstant(booking.scheduled_at) }}</strong>
+                    <small>{{ humanize(booking.status) }}</small>
+                    <small>{{ booking.responsible_user.label }}</small>
+                  } @else {
+                    <span class="muted-value">None active</span>
+                  }
+                </td>
+                <td>
+                  @if (lead.capabilities.can_view_history) {
+                    <button
+                      class="communication-history-button"
+                      type="button"
+                      (click)="openHistory(lead, $event)"
+                    >
+                      View History
+                    </button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <div class="communication-mobile-list">
+        @for (lead of items(); track lead.lead_id) {
+          <article class="communication-card">
+            <header>
+              <div>
+                @if (lead.capabilities.can_view_lead) {
+                  <a
+                    class="communication-lead-link"
+                    [routerLink]="['/leads', lead.lead_id]"
+                    [queryParams]="{ returnUrl: router.url }"
+                  >
+                    {{ lead.name }}
+                  </a>
+                } @else {
+                  <strong>{{ lead.name }}</strong>
+                }
+                <small>{{ lead.tracking_id }} · {{ humanize(lead.lifecycle_status) }}</small>
+              </div>
+              @if (lead.capabilities.can_view_history) {
+                <button type="button" (click)="openHistory(lead, $event)">View History</button>
+              }
+            </header>
+            <div class="communication-card-grid">
+              <div>
+                <span>Contact</span>
+                <strong>{{
+                  lead.phone || lead.whatsapp_number || lead.email || 'Not recorded'
+                }}</strong>
+                @if (lead.email && (lead.phone || lead.whatsapp_number)) {
+                  <small>{{ lead.email }}</small>
+                }
+              </div>
+              <div>
+                <span>Owner</span><strong>{{ lead.assigned_owner?.label || 'Unassigned' }}</strong>
+              </div>
+              <div>
+                <span>Lifetime totals</span>
+                <strong
+                  >{{ lead.total_attempts }} attempts · {{ lead.connected_count }} connected</strong
+                >
+              </div>
+              <div>
+                <span>Latest communication</span>
+                <strong>{{ formatInstant(lead.latest_communication_at) }}</strong>
+                <small
+                  >{{ methodLabel(lead.latest_method) }} ·
+                  {{ outcomeLabel(lead.latest_outcome) }}</small
+                >
+              </div>
+              <div>
+                <span>Next Follow-up</span>
+                @if (lead.next_pending_follow_up; as followUp) {
+                  <strong>{{ formatInstant(followUp.due_at) }}</strong>
+                  <small
+                    >{{ methodLabel(followUp.contact_method) }} ·
+                    {{ followUp.assigned_user.label }}</small
+                  >
+                } @else {
+                  <strong>None pending</strong>
+                }
+              </div>
+              <div>
+                <span>Next Booking</span>
+                @if (lead.next_active_booking; as booking) {
+                  <strong>{{ formatInstant(booking.scheduled_at) }}</strong>
+                  <small
+                    >{{ humanize(booking.status) }} · {{ booking.responsible_user.label }}</small
+                  >
+                } @else {
+                  <strong>None active</strong>
+                }
+              </div>
+            </div>
+          </article>
+        }
+      </div>
+
+      @if (pageCount() > 1) {
+        <nav class="communication-pagination" aria-label="Communication result pages">
+          <span>Page {{ page() }} of {{ pageCount() }} · {{ total() }} Leads</span>
+          <div>
+            <button type="button" [disabled]="page() === 1" (click)="goToPage(page() - 1)">
+              Previous
+            </button>
+            <button
+              type="button"
+              [disabled]="page() === pageCount()"
+              (click)="goToPage(page() + 1)"
+            >
+              Next
+            </button>
+          </div>
+        </nav>
+      }
+    }
+  </section>
+</div>
+
+@if (historyLead(); as lead) {
+  <div
+    class="lead-modal-backdrop communication-history-backdrop"
+    (click)="closeHistory()"
+    (keydown)="handleHistoryKeydown($event)"
+  >
+    <section
+      #historyPanel
+      class="lead-modal communication-history-panel"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="communication-history-title"
+      tabindex="-1"
+      (click)="$event.stopPropagation()"
+    >
+      <header class="communication-history-header">
+        <div>
+          <p class="eyebrow">Lifetime history</p>
+          <h2 id="communication-history-title">{{ lead.name }}</h2>
+          <p>{{ lead.tracking_id }} · Times shown in {{ displayTimezoneLabel() }}.</p>
+        </div>
+        <button
+          #historyCloseButton
+          class="communication-close"
+          type="button"
+          aria-label="Close communication history"
+          (click)="closeHistory()"
+        >
+          ×
+        </button>
+      </header>
+
+      @if (historyLoading()) {
+        <div class="history-state" role="status">Loading communication history…</div>
+      } @else if (historyError()) {
+        <div class="history-state history-error" role="alert">
+          <strong>History could not be loaded</strong>
+          <p>{{ historyError() }}</p>
+          <button class="secondary-button" type="button" (click)="retryHistory()">Try again</button>
+        </div>
+      } @else if (historyItems().length === 0) {
+        <div class="history-state">
+          <strong>No recorded communication history</strong>
+        </div>
+      } @else {
+        <ol class="communication-history-list">
+          @for (item of historyItems(); track item.id) {
+            <li>
+              <header>
+                <div>
+                  <strong
+                    >{{ methodLabel(item.method) }} ·
+                    {{ outcomeLabel(item.outcome_code || item.outcome) }}</strong
+                  >
+                  <small>{{ humanize(item.direction) }} · {{ humanize(item.source_type) }}</small>
+                </div>
+                <span>{{ item.performer?.label || 'Unknown performer' }}</span>
+              </header>
+              <dl>
+                <div>
+                  <dt>Occurred</dt>
+                  <dd>{{ formatInstant(item.occurred_at) }}</dd>
+                </div>
+                <div>
+                  <dt>Recorded</dt>
+                  <dd>{{ formatInstant(item.recorded_at) }}</dd>
+                </div>
+              </dl>
+              @if (item.remarks) {
+                <p class="history-remarks">{{ item.remarks }}</p>
+              }
+              @if (
+                item.source_reference ||
+                item.linked_follow_up ||
+                item.resulting_next_follow_up ||
+                item.resulting_booking
+              ) {
+                <ul class="history-references" aria-label="Linked record context">
+                  @if (item.source_reference; as reference) {
+                    <li>{{ referenceLabel(reference) }}</li>
+                  }
+                  @if (item.linked_follow_up; as reference) {
+                    <li>Linked {{ referenceLabel(reference) }}</li>
+                  }
+                  @if (item.resulting_next_follow_up; as reference) {
+                    <li>Resulting {{ referenceLabel(reference) }}</li>
+                  }
+                  @if (item.resulting_booking; as reference) {
+                    <li>Resulting {{ referenceLabel(reference) }}</li>
+                  }
+                </ul>
+              }
+            </li>
+          }
+        </ol>
+
+        @if (historyPageCount() > 1) {
+          <nav class="communication-pagination history-pagination" aria-label="History pages">
+            <span
+              >Page {{ historyPage() }} of {{ historyPageCount() }} ·
+              {{ historyTotal() }} events</span
+            >
+            <div>
+              <button
+                type="button"
+                [disabled]="historyPage() === 1"
+                (click)="goToHistoryPage(historyPage() - 1)"
+              >
+                Previous
+              </button>
+              <button
+                type="button"
+                [disabled]="historyPage() === historyPageCount()"
+                (click)="goToHistoryPage(historyPage() + 1)"
+              >
+                Next
+              </button>
+            </div>
+          </nav>
+        }
+      }
+    </section>
+  </div>
+}

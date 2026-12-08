@@ -107,6 +107,42 @@
         <dt>Error code</dt>
         <dd>{{ diagnostics().error_code }}</dd>
       }
+      <dt>Initiation app ID present</dt>
+      <dd>{{ diagnostics().app_id_present ? 'Yes' : 'No' }}</dd>
+      <dt>Configuration ID present</dt>
+      <dd>{{ diagnostics().configuration_id_present ? 'Yes' : 'No' }}</dd>
+      <dt>SDK initialized</dt>
+      <dd>{{ diagnostics().sdk_initialized ? 'Yes' : 'No' }}</dd>
+      <dt>SDK app matches initiation</dt>
+      <dd>{{ diagnostics().sdk_app_id_matches_initiation ? 'Yes' : 'No' }}</dd>
+      <dt>SDK Graph version matches initiation</dt>
+      <dd>{{ diagnostics().sdk_graph_api_version_matches_initiation ? 'Yes' : 'No' }}</dd>
+      <dt>Graph API version</dt>
+      <dd>{{ diagnostics().graph_api_version || 'Not supplied or invalid' }}</dd>
+      <dt>Graph API version format valid</dt>
+      <dd>{{ diagnostics().graph_api_version_format_valid ? 'Yes' : 'No' }}</dd>
+      <dt>Response type is code</dt>
+      <dd>{{ diagnostics().response_type_matches ? 'Yes' : 'No' }}</dd>
+      <dt>Default response override enabled</dt>
+      <dd>{{ diagnostics().override_default_response_type_matches ? 'Yes' : 'No' }}</dd>
+      <dt>Extras object</dt>
+      <dd>{{ diagnostics().extras_is_object ? 'Yes' : 'No' }}</dd>
+      <dt>Coexistence feature type present</dt>
+      <dd>{{ diagnostics().feature_type_present ? 'Yes' : 'No' }}</dd>
+      <dt>Coexistence feature type matches</dt>
+      <dd>{{ diagnostics().feature_type_matches ? 'Yes' : 'No' }}</dd>
+      <dt>Session info version present</dt>
+      <dd>{{ diagnostics().session_info_version_present ? 'Yes' : 'No' }}</dd>
+      <dt>Session info version is 3</dt>
+      <dd>{{ diagnostics().session_info_version_matches ? 'Yes' : 'No' }}</dd>
+      <dt>Embedded Signup version present</dt>
+      <dd>{{ diagnostics().embedded_signup_version_present ? 'Yes' : 'No' }}</dd>
+      <dt>Embedded Signup version</dt>
+      <dd>{{ diagnostics().embedded_signup_version || 'Not supplied or invalid' }}</dd>
+      <dt>Embedded Signup version format valid</dt>
+      <dd>{{ diagnostics().embedded_signup_version_format_valid ? 'Yes' : 'No' }}</dd>
+      <dt>Coexistence launch contract valid</dt>
+      <dd>{{ diagnostics().launch_contract_valid ? 'Yes' : 'No' }}</dd>
     </dl>
   </details>
 

@@ -1,0 +1,1257 @@
+<section class="booking-page">
+  <header class="booking-header">
+    <div>
+      <p class="eyebrow">Clinic scheduling</p>
+      <h1>Bookings</h1>
+      <p>Manage appointments, attendance and complete audited scheduling history.</p>
+    </div>
+    @if (canCreate()) {
+      <button class="primary-button" type="button" (click)="openCreate()">Add Booking</button>
+    }
+  </header>
+
+  @if (notice()) {
+    <p class="booking-notice" role="status">{{ notice() }}</p>
+  }
+  @if (selectorError()) {
+    <p class="booking-alert" role="alert">{{ selectorError() }}</p>
+  }
+
+  <nav class="view-tabs" aria-label="Booking views">
+    @for (view of views; track view) {
+      <button
+        type="button"
+        [class.active]="activeView() === view"
+        [attr.aria-current]="activeView() === view ? 'page' : null"
+        (click)="selectView(view)"
+      >
+        {{ viewLabel(view) }}
+      </button>
+    }
+  </nav>
+
+  <form class="booking-filters" [formGroup]="filters" (ngSubmit)="applyFilters()">
+    <label class="search-filter">
+      Lead search
+      <input formControlName="search" type="search" placeholder="Name, tracking ID or contact" />
+    </label>
+    <label>
+      Service
+      <select formControlName="serviceId" (change)="applyFilters()">
+        <option [ngValue]="null">All services</option>
+        @for (service of services(); track service.id) {
+          <option [ngValue]="service.id">{{ service.label }}</option>
+        }
+      </select>
+    </label>
+    @if (assignees().length) {
+      <label>
+        Responsible staff
+        <select formControlName="responsibleUserId" (change)="applyFilters()">
+          <option value="">All responsible staff</option>
+          @for (assignee of assignees(); track assignee.id) {
+            <option [value]="assignee.id">{{ assignee.label }}</option>
+          }
+        </select>
+      </label>
+    }
+    <label>
+      Status
+      <select formControlName="status" (change)="applyFilters()">
+        <option value="">All statuses</option>
+        @for (status of statusOptions(); track status) {
+          <option [value]="status">{{ label(status) }}</option>
+        }
+      </select>
+    </label>
+    <label>Date from<input type="date" formControlName="dateFrom" /></label>
+    <label>Date to<input type="date" formControlName="dateTo" /></label>
+    <div class="filter-actions">
+      <button class="secondary-button" type="submit">Apply</button>
+      <button class="text-button" type="button" (click)="clearFilters()">Clear</button>
+    </div>
+  </form>
+
+  @if (activeView() === 'past_unresolved') {
+    <p class="view-explanation">
+      These visits have passed without a recorded attendance outcome. They are not automatically
+      treated as no-shows.
+    </p>
+  }
+
+  @if (error()) {
+    <div class="booking-alert" role="alert">
+      <p>{{ error() }}</p>
+      @if (errorCode() === 'clinic_timezone_not_configured') {
+        <p>
+          Clinic-day views and date filters require a central timezone. The All view without dates
+          remains available.
+          @if (canManageTimezone()) {
+            <a routerLink="/settings/date-time">Open Date &amp; Time settings</a>.
+          }
+        </p>
+        <button class="secondary-button" type="button" (click)="selectView('all')">Open All</button>
+      }
+    </div>
+  }
+
+  <div class="booking-list-shell">
+    @if (loading()) {
+      <div class="booking-state" role="status">Loading Bookings…</div>
+    } @else if (!items().length && !error()) {
+      <div class="booking-state">
+        <strong>No bookings found</strong>
+        <p>Try another view or adjust the server-side filters.</p>
+      </div>
+    } @else if (items().length) {
+      <div class="booking-table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Lead</th>
+              <th>Contact</th>
+              <th>Service</th>
+              <th>Schedule</th>
+              <th>Duration</th>
+              <th>Responsible staff</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (booking of items(); track booking.id) {
+              <tr>
+                <td data-label="Lead">
+                  @if (booking.capabilities.can_view_lead) {
+                    <a class="lead-name" [routerLink]="['/leads', booking.lead.id]">{{
+                      booking.lead.name
+                    }}</a>
+                  } @else {
+                    <strong class="lead-name">{{ booking.lead.name }}</strong>
+                  }
+                  <span class="muted-line"
+                    >{{ booking.lead.tracking_id }} ·
+                    {{ label(booking.lead.lifecycle_status) }}</span
+                  >
+                </td>
+                <td data-label="Contact">
+                  @if (booking.lead.phone) {
+                    <span class="contact-line">{{ booking.lead.phone }}</span>
+                  }
+                  @if (booking.lead.whatsapp_number) {
+                    <span class="contact-line">WhatsApp: {{ booking.lead.whatsapp_number }}</span>
+                  }
+                  @if (booking.lead.email) {
+                    <span class="contact-line">{{ booking.lead.email }}</span>
+                  }
+                  @if (
+                    !booking.lead.phone && !booking.lead.whatsapp_number && !booking.lead.email
+                  ) {
+                    <span class="muted-line">Not provided</span>
+                  }
+                </td>
+                <td data-label="Service">{{ booking.service?.label || 'Not recorded' }}</td>
+                <td data-label="Schedule">
+                  <strong>{{ formatInstant(booking.scheduled_at, bookingZone(booking)) }}</strong>
+                  <span class="muted-line">{{ timezoneLabel(booking) }}</span>
+                </td>
+                <td data-label="Duration">{{ durationLabel(booking.duration_minutes) }}</td>
+                <td data-label="Responsible staff">{{ booking.responsible_user.label }}</td>
+                <td data-label="Status">
+                  <span class="status-badge status-{{ bookingDisplayState(booking) }}">{{
+                    bookingDisplayLabel(booking)
+                  }}</span>
+                  @if (
+                    booking.patient_conversion_completed &&
+                    booking.patient_display_state !== 'attended_patient'
+                  ) {
+                    @if (
+                      booking.capabilities.can_view_patient &&
+                      booking.capabilities.existing_patient_id
+                    ) {
+                      <a
+                        class="patient-state-link"
+                        [routerLink]="['/patients', booking.capabilities.existing_patient_id]"
+                        >Patient</a
+                      >
+                    } @else {
+                      <span class="patient-state-badge">Patient</span>
+                    }
+                  }
+                </td>
+                <td data-label="Actions">
+                  <div class="booking-action-bar">
+                    <button
+                      class="booking-action-primary"
+                      type="button"
+                      (click)="openDetail(booking.id)"
+                    >
+                      View details
+                    </button>
+                    @if (hasRowMenuActions(booking)) {
+                      <details class="booking-action-menu">
+                        <summary aria-label="Booking actions">
+                          <span class="booking-action-trigger-icon" aria-hidden="true"
+                            >&#8943;</span
+                          >
+                          <span>Actions</span>
+                          <span class="booking-action-chevron" aria-hidden="true">&#9662;</span>
+                        </summary>
+                        <div
+                          class="booking-action-menu-panel"
+                          [attr.aria-label]="'Actions for ' + booking.lead.name"
+                        >
+                          @if (booking.capabilities.can_confirm) {
+                            <button type="button" (click)="openDetail(booking.id)">
+                              Review and confirm
+                            </button>
+                          }
+                          @if (booking.capabilities.can_mark_attended) {
+                            <button type="button" (click)="openDetail(booking.id)">
+                              Record attendance
+                            </button>
+                          }
+                          @if (canUseCombinedConversion(booking)) {
+                            <button type="button" (click)="openPatientConversion(booking.id)">
+                              {{ combinedActionLabel(booking) }}
+                            </button>
+                          } @else if (shouldExplainCombinedBlock(booking)) {
+                            <button
+                              type="button"
+                              disabled
+                              [attr.aria-describedby]="'combined-block-' + booking.id"
+                            >
+                              {{ combinedActionLabel(booking) }}
+                            </button>
+                            <small
+                              class="combined-block-reason"
+                              [id]="'combined-block-' + booking.id"
+                            >
+                              Unavailable: {{ patientConversionBlockingMessage(booking) }}
+                            </small>
+                          }
+                          @if (
+                            booking.capabilities.can_view_patient &&
+                            booking.capabilities.existing_patient_id
+                          ) {
+                            <a
+                              [routerLink]="['/patients', booking.capabilities.existing_patient_id]"
+                            >
+                              View Patient
+                            </a>
+                          }
+                        </div>
+                      </details>
+                    }
+                  </div>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <footer class="booking-pagination">
+        <span>Page {{ page() }} of {{ pageCount() }} · {{ total() }} total</span>
+        <div>
+          <button type="button" [disabled]="page() <= 1" (click)="goToPage(page() - 1)">
+            Previous
+          </button>
+          <button type="button" [disabled]="page() >= pageCount()" (click)="goToPage(page() + 1)">
+            Next
+          </button>
+        </div>
+      </footer>
+    }
+  </div>
+</section>
+
+@if (createOpen()) {
+  <div
+    class="lead-modal-backdrop booking-modal-backdrop"
+    (click)="closeAll()"
+    (keydown.escape)="closeAll()"
+  >
+    <section
+      class="lead-modal booking-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="booking-create-title"
+      (click)="$event.stopPropagation()"
+    >
+      <header class="modal-header">
+        <div>
+          <p class="eyebrow">New appointment</p>
+          <h2 id="booking-create-title" #modalHeading tabindex="-1">Add Booking</h2>
+        </div>
+        <button class="modal-close" type="button" aria-label="Close" (click)="closeAll()">×</button>
+      </header>
+
+      @if (!workspaceTimezone.configured()) {
+        <div class="booking-alert" role="alert">
+          New scheduling is unavailable until the clinic timezone is configured.
+          @if (canManageTimezone()) {
+            <a routerLink="/settings/date-time">Open Date &amp; Time settings</a>.
+          }
+        </div>
+      } @else {
+        <p class="timezone-copy">Times shown in {{ workspaceTimezone.timezone() }}.</p>
+      }
+
+      <section class="modal-section">
+        <h3>Eligible Lead</h3>
+        @if (selectedLead(); as lead) {
+          <div class="selected-lead">
+            <div>
+              <strong>{{ lead.name }}</strong
+              ><span>{{ lead.tracking_id }} · {{ label(lead.lifecycle_status) }}</span>
+            </div>
+            <button class="text-button" type="button" (click)="selectedLead.set(null)">
+              Change
+            </button>
+          </div>
+        } @else {
+          <label class="lead-search-field"
+            >Search Leads<input
+              type="search"
+              [formControl]="leadSearch"
+              placeholder="Name, tracking ID or contact"
+          /></label>
+          <div class="lead-option-list">
+            @if (eligibleLeadLoading() && !eligibleLeads().length) {
+              <p>Searching…</p>
+            }
+            @for (lead of eligibleLeads(); track lead.id) {
+              <button type="button" (click)="selectLead(lead)">
+                <strong>{{ lead.name }}</strong
+                ><span>{{ lead.tracking_id }} · {{ label(lead.lifecycle_status) }}</span>
+                <small>{{ lead.service_interest_label || 'No service interest recorded' }}</small>
+              </button>
+            }
+          </div>
+          @if (eligibleLeads().length < eligibleLeadTotal()) {
+            <button class="load-more-button" type="button" (click)="loadMoreLeads()">
+              Load more
+            </button>
+          }
+          @if (eligibleLeadError()) {
+            <p class="field-error" role="alert">{{ eligibleLeadError() }}</p>
+          }
+        }
+      </section>
+
+      <form [formGroup]="createForm" (ngSubmit)="submitCreate()">
+        <section class="modal-section booking-grid">
+          <label>Appointment date<input type="date" formControlName="date" /></label>
+          <label>Appointment time<input type="time" formControlName="time" /></label>
+          <label>
+            Duration (minutes)
+            <input type="number" min="5" max="1440" step="5" formControlName="duration" />
+            <small>No service duration is assumed.</small>
+          </label>
+          <label>
+            Service
+            <select formControlName="serviceId">
+              <option [ngValue]="null">Select active service</option>
+              @for (service of services(); track service.id) {
+                <option [ngValue]="service.id">{{ service.label }}</option>
+              }
+            </select>
+          </label>
+          <label class="full">
+            Responsible staff
+            <select formControlName="responsibleUserId">
+              <option value="">Select staff</option>
+              @for (assignee of assignees(); track assignee.id) {
+                <option [value]="assignee.id">{{ assignee.label }}</option>
+              }
+            </select>
+            <small>This identifies responsibility; it does not imply a clinician role.</small>
+          </label>
+          <label class="full"
+            >Remarks (optional)<textarea
+              rows="3"
+              maxlength="10000"
+              formControlName="remarks"
+            ></textarea>
+          </label>
+          @if (endPreview('create')) {
+            <p class="end-preview full">
+              Calculated end: {{ endPreview('create') }}. The server result remains authoritative.
+            </p>
+          }
+          @if (fieldError('scheduled_at')) {
+            <p class="field-error full" role="alert">{{ fieldError('scheduled_at') }}</p>
+          }
+          @if (scheduleOccurrences().length) {
+            <fieldset class="dst-options full">
+              <legend>Choose the scheduling occurrence</legend>
+              @for (occurrence of scheduleOccurrences(); track occurrence.offset) {
+                <label
+                  ><input
+                    type="radio"
+                    name="create-offset"
+                    [checked]="selectedScheduleOffset() === occurrence.offset"
+                    (change)="chooseOffset('create', occurrence.offset)"
+                  />{{ occurrence.label }}</label
+                >
+              }
+            </fieldset>
+          }
+        </section>
+        @if (timezoneReviewRequired()) {
+          <div class="booking-alert" role="alert">
+            The clinic timezone changed. Review the wall-clock time before saving.
+            <button class="secondary-button" type="button" (click)="confirmTimezoneReview()">
+              I reviewed the scheduling time
+            </button>
+          </div>
+        }
+        <p class="branch-note">
+          This records a booking only. It does not check availability, reserve an external calendar,
+          send a message, convert a Patient, or change the Lead lifecycle.
+        </p>
+        <ng-container [ngTemplateOutlet]="mutationFeedback"></ng-container>
+        <footer class="modal-actions">
+          <button class="secondary-button" type="button" (click)="closeAll()">Cancel</button>
+          <button
+            class="primary-button"
+            type="submit"
+            [disabled]="saving() || uncertainSubmission()"
+          >
+            {{ saving() ? 'Saving…' : 'Add Booking' }}
+          </button>
+        </footer>
+      </form>
+    </section>
+  </div>
+}
+
+@if (detailOpen()) {
+  <div
+    class="lead-modal-backdrop booking-modal-backdrop"
+    (click)="closeAll()"
+    (keydown.escape)="closeAll()"
+  >
+    <section
+      class="lead-modal booking-modal detail-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="booking-detail-title"
+      (click)="$event.stopPropagation()"
+    >
+      <header class="modal-header">
+        <div>
+          <p class="eyebrow">Appointment record</p>
+          <h2 id="booking-detail-title" #modalHeading tabindex="-1">Booking Details</h2>
+        </div>
+        <button class="modal-close" type="button" aria-label="Close" (click)="closeAll()">×</button>
+      </header>
+      @if (detailLoading()) {
+        <div class="booking-state" role="status">Loading booking and history…</div>
+      } @else if (detailError()) {
+        <div class="booking-alert" role="alert">{{ detailError() }}</div>
+      } @else if (detail(); as booking) {
+        @if (conversionOpen()) {
+          <section class="action-panel conversion-panel">
+            <button
+              class="text-button back-button"
+              type="button"
+              [disabled]="conversionSaving() || conversionUncertain()"
+              (click)="closePatientConversion()"
+            >
+              ← Back to details
+            </button>
+            <h3>
+              {{
+                conversionContext() && requiresNewAttendance(conversionContext()!)
+                  ? 'Mark Attended & Convert to Patient'
+                  : 'Convert attended Booking to Patient'
+              }}
+            </h3>
+            @if (conversionLoading()) {
+              <div class="booking-state" role="status">
+                Loading fresh Booking and Lead versions…
+              </div>
+            } @else if (conversionContext(); as context) {
+              <div class="conversion-context">
+                <div>
+                  <span>Lead</span><strong>{{ context.lead.name }}</strong
+                  ><small>{{ context.lead.tracking_id }}</small>
+                </div>
+                <div>
+                  <span>Booking service</span
+                  ><strong>{{ context.service?.label || 'Not recorded' }}</strong>
+                </div>
+                <div>
+                  <span>Scheduled</span
+                  ><strong>{{ formatInstant(context.scheduled_at, bookingZone(context)) }}</strong
+                  ><small>{{ timezoneLabel(context) }}</small>
+                </div>
+                @if (!requiresNewAttendance(context)) {
+                  <div>
+                    <span>Original attendance</span
+                    ><strong>{{ formatInstant(context.attended_at, bookingZone(context)) }}</strong
+                    ><small>{{ timezoneLabel(context) }} · read-only</small>
+                  </div>
+                }
+                <div>
+                  <span>Current contact</span
+                  ><strong>{{
+                    context.lead.phone ||
+                      context.lead.whatsapp_number ||
+                      context.lead.email ||
+                      'Not provided'
+                  }}</strong>
+                  @if (context.lead.whatsapp_number) {
+                    <small>WhatsApp: {{ context.lead.whatsapp_number }}</small>
+                  }
+                  @if (context.lead.email) {
+                    <small>{{ context.lead.email }}</small>
+                  }
+                </div>
+              </div>
+
+              @if (conversionResult(); as result) {
+                <div class="booking-notice conversion-success" role="status">
+                  <strong>{{ result.booking.patient_display_label }}</strong>
+                  <span>{{
+                    result.idempotent_replay
+                      ? 'Original atomic result recovered; no second attendance or Patient conversion was created.'
+                      : 'Attendance and canonical Patient result confirmed by the backend.'
+                  }}</span>
+                  @if (result.patient_conversion.patient_id) {
+                    <small>Patient ID: {{ result.patient_conversion.patient_id }}</small>
+                  }
+                  @if (
+                    conversionContext()?.capabilities?.can_view_patient &&
+                    conversionContext()?.capabilities?.existing_patient_id
+                  ) {
+                    <a
+                      class="secondary-button"
+                      [routerLink]="[
+                        '/patients',
+                        conversionContext()!.capabilities.existing_patient_id,
+                      ]"
+                      >View Patient</a
+                    >
+                  }
+                </div>
+              } @else {
+                <p class="branch-note">
+                  This records attendance and creates or links the Patient. The Lead will leave
+                  active acquisition lists; its history will remain. This does not record payment,
+                  complete treatment, or send a message.
+                </p>
+                <form
+                  class="conversion-form"
+                  [formGroup]="conversionForm"
+                  (ngSubmit)="submitPatientConversion()"
+                >
+                  @if (requiresNewAttendance(context)) {
+                    <section class="booking-grid combined-attendance-fields">
+                      <label
+                        >Actual attendance date<input type="date" formControlName="attendanceDate"
+                      /></label>
+                      <label
+                        >Actual attendance time<input type="time" formControlName="attendanceTime"
+                      /></label>
+                      <label class="full"
+                        >Attendance remarks (optional)<textarea
+                          rows="3"
+                          maxlength="10000"
+                          formControlName="attendanceRemarks"
+                        ></textarea>
+                      </label>
+                      <p class="timezone-copy full">
+                        Attendance time shown in {{ timezoneLabel(context) }}. The scheduled
+                        appointment time is not changed.
+                      </p>
+                      @if (conversionFieldError('attended_at')) {
+                        <p class="field-error full" role="alert">
+                          {{ conversionFieldError('attended_at') }}
+                        </p>
+                      }
+                      @if (conversionOccurrences().length) {
+                        <fieldset class="dst-options full">
+                          <legend>Choose the attendance time occurrence</legend>
+                          @for (occurrence of conversionOccurrences(); track occurrence.offset) {
+                            <label
+                              ><input
+                                type="radio"
+                                name="conversion-offset"
+                                [checked]="selectedConversionOffset() === occurrence.offset"
+                                (change)="chooseConversionOffset(occurrence.offset)"
+                              />{{ occurrence.label }}</label
+                            >
+                          }
+                        </fieldset>
+                      }
+                    </section>
+                  } @else {
+                    <div class="booking-notice">
+                      <strong>Existing attendance will be preserved.</strong
+                      ><span
+                        >No replacement attendance date, time, or remarks will be submitted.</span
+                      >
+                    </div>
+                  }
+
+                  @if (context.patient_conversion_completed) {
+                    <div class="booking-notice">
+                      <strong>This Lead already has a Patient.</strong
+                      ><span
+                        >This operation records this Booking's attendance and keeps the existing
+                        canonical Patient conversion. It will not create or link another
+                        Patient.</span
+                      >
+                    </div>
+                  } @else {
+                    <fieldset class="conversion-options">
+                      <legend>Patient record</legend>
+                      <label
+                        ><input
+                          type="radio"
+                          name="patient-resolution"
+                          [checked]="
+                            conversionForm.controls.duplicateResolution.value === 'create_new'
+                          "
+                          (change)="choosePatientResolution('create_new')"
+                        />
+                        <span
+                          ><b>Create new Patient</b
+                          ><small
+                            >The backend will reject a duplicate conflict; no matching record is
+                            selected automatically.</small
+                          ></span
+                        >
+                      </label>
+                      @if (canSearchPatients()) {
+                        <label
+                          ><input
+                            type="radio"
+                            name="patient-resolution"
+                            [checked]="
+                              conversionForm.controls.duplicateResolution.value === 'link_existing'
+                            "
+                            (change)="choosePatientResolution('link_existing')"
+                          />
+                          <span
+                            ><b>Link existing Patient</b
+                            ><small
+                              >Select the exact Patient identity yourself. Existing Patient fields
+                              are not overwritten.</small
+                            ></span
+                          >
+                        </label>
+                      } @else {
+                        <p class="branch-note">
+                          Linking is unavailable because Patient candidate access is not authorized
+                          for this workspace session.
+                        </p>
+                      }
+                    </fieldset>
+
+                    @if (conversionForm.controls.duplicateResolution.value === 'link_existing') {
+                      <section class="candidate-picker">
+                        <label class="lead-search-field"
+                          >Search existing Patients<input
+                            type="search"
+                            [formControl]="candidateSearch"
+                            placeholder="Name, identifier, email, mobile, or WhatsApp"
+                        /></label>
+                        @if (selectedPatient(); as selected) {
+                          <div class="selected-lead">
+                            <div>
+                              <strong>{{ selected.name }}</strong
+                              ><span>{{ selected.display_identifier }}</span
+                              ><small>{{
+                                selected.phone ||
+                                  selected.whatsapp_number ||
+                                  selected.email ||
+                                  'No contact provided'
+                              }}</small>
+                            </div>
+                            <button
+                              class="text-button"
+                              type="button"
+                              (click)="selectedPatient.set(null)"
+                            >
+                              Change
+                            </button>
+                          </div>
+                        } @else {
+                          <div class="lead-option-list patient-candidate-list">
+                            @if (candidateLoading() && !candidates().length) {
+                              <p>Searching…</p>
+                            }
+                            @for (candidate of candidates(); track candidate.id) {
+                              <button type="button" (click)="selectPatient(candidate)">
+                                <strong>{{ candidate.name }}</strong
+                                ><span>{{ candidate.display_identifier }}</span
+                                ><small
+                                  >{{ candidate.phone || 'No mobile' }} ·
+                                  {{
+                                    candidate.whatsapp_number
+                                      ? 'WhatsApp ' + candidate.whatsapp_number
+                                      : 'No WhatsApp'
+                                  }}
+                                  · {{ candidate.email || 'No email' }}</small
+                                >
+                              </button>
+                            }
+                          </div>
+                          @if (candidates().length < candidateTotal()) {
+                            <button
+                              class="load-more-button"
+                              type="button"
+                              (click)="loadMoreCandidates()"
+                            >
+                              Load more
+                            </button>
+                          }
+                        }
+                        @if (candidateError()) {
+                          <p class="field-error" role="alert">{{ candidateError() }}</p>
+                        }
+                        @if (conversionFieldError('existing_patient_id')) {
+                          <p class="field-error">
+                            {{ conversionFieldError('existing_patient_id') }}
+                          </p>
+                        }
+                      </section>
+                    }
+
+                    <fieldset class="conversion-options">
+                      <legend>Pending acquisition tasks</legend>
+                      <label
+                        ><input
+                          type="radio"
+                          formControlName="pendingTaskDisposition"
+                          value="cancel"
+                        /><span
+                          ><b>Cancel acquisition tasks</b
+                          ><small
+                            >Cancels only open contact and follow-up acquisition tasks for this
+                            Lead.</small
+                          ></span
+                        ></label
+                      >
+                      <label
+                        ><input
+                          type="radio"
+                          formControlName="pendingTaskDisposition"
+                          value="retain"
+                        /><span
+                          ><b>Retain acquisition tasks</b
+                          ><small
+                            >Keeps those tasks open for manual review; Patient-care records are not
+                            affected.</small
+                          ></span
+                        ></label
+                      >
+                    </fieldset>
+                    <div class="booking-grid">
+                      <label class="full"
+                        >Task disposition reason (optional)<textarea
+                          rows="3"
+                          maxlength="1000"
+                          formControlName="pendingTaskReason"
+                        ></textarea>
+                      </label>
+                      <label class="full"
+                        >Conversion reason (optional)<textarea
+                          rows="3"
+                          maxlength="1000"
+                          formControlName="conversionReason"
+                        ></textarea>
+                      </label>
+                    </div>
+                  }
+                  @if (requiresNewAttendance(context)) {
+                    <label class="check-label"
+                      ><input type="checkbox" formControlName="combinedConfirmed" />I confirm the
+                      attendance and Patient operation.</label
+                    >
+                    @if (conversionFieldError('combinedConfirmed')) {
+                      <p class="field-error" role="alert">
+                        {{ conversionFieldError('combinedConfirmed') }}
+                      </p>
+                    }
+                  }
+                  @if (conversionError()) {
+                    <div class="booking-alert" role="alert">{{ conversionError() }}</div>
+                  }
+                  @if (conversionUncertain()) {
+                    <button
+                      class="retry-button secondary-button"
+                      type="button"
+                      [disabled]="conversionSaving()"
+                      (click)="retrySamePatientConversion()"
+                    >
+                      Retry exact same conversion request
+                    </button>
+                  }
+                  <footer class="modal-actions">
+                    <button
+                      class="secondary-button"
+                      type="button"
+                      [disabled]="conversionSaving() || conversionUncertain()"
+                      (click)="closePatientConversion()"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      class="primary-button"
+                      type="submit"
+                      [disabled]="
+                        conversionSaving() ||
+                        conversionUncertain() ||
+                        !canUseCombinedConversion(context)
+                      "
+                    >
+                      {{ conversionSaving() ? 'Saving…' : combinedActionLabel(context) }}
+                    </button>
+                  </footer>
+                </form>
+              }
+            } @else if (conversionError()) {
+              <div class="booking-alert" role="alert">{{ conversionError() }}</div>
+            }
+          </section>
+        } @else if (action(); as selectedAction) {
+          <section class="action-panel">
+            <button class="text-button back-button" type="button" (click)="closeAction()">
+              ← Back to details
+            </button>
+            <h3>{{ selectedAction === 'no-show' ? 'Mark No-show' : label(selectedAction) }}</h3>
+            @if (selectedAction === 'reschedule' || selectedAction === 'rebook') {
+              @if (!workspaceTimezone.configured()) {
+                <div class="booking-alert" role="alert">
+                  New scheduling is unavailable until the clinic timezone is configured.
+                </div>
+              } @else {
+                <p class="timezone-copy">Times shown in {{ workspaceTimezone.timezone() }}.</p>
+              }
+            } @else if (selectedAction === 'attend') {
+              <p class="timezone-copy">Attendance time shown in {{ timezoneLabel(booking) }}.</p>
+            }
+            <form [formGroup]="actionForm" (ngSubmit)="submitAction()">
+              <div class="booking-grid">
+                @if (
+                  selectedAction === 'attend' ||
+                  selectedAction === 'reschedule' ||
+                  selectedAction === 'rebook'
+                ) {
+                  <label
+                    >{{ selectedAction === 'attend' ? 'Actual attendance date' : 'New date'
+                    }}<input type="date" formControlName="date"
+                  /></label>
+                  <label
+                    >{{ selectedAction === 'attend' ? 'Actual attendance time' : 'New time'
+                    }}<input type="time" formControlName="time"
+                  /></label>
+                }
+                @if (selectedAction === 'reschedule' || selectedAction === 'rebook') {
+                  <label
+                    >Duration (minutes)<input
+                      type="number"
+                      min="5"
+                      max="1440"
+                      step="5"
+                      formControlName="duration"
+                  /></label>
+                  @if (selectedAction === 'rebook') {
+                    <label
+                      >Service<select formControlName="serviceId">
+                        <option [ngValue]="null">Select active service</option>
+                        @for (service of services(); track service.id) {
+                          <option [ngValue]="service.id">{{ service.label }}</option>
+                        }
+                      </select></label
+                    >
+                    <label class="full"
+                      >Responsible staff<select formControlName="responsibleUserId">
+                        <option value="">Select staff</option>
+                        @for (assignee of assignees(); track assignee.id) {
+                          <option [value]="assignee.id">{{ assignee.label }}</option>
+                        }
+                      </select></label
+                    >
+                  }
+                  <div class="schedule-comparison full">
+                    <div>
+                      <span>Previous schedule</span
+                      ><strong>{{
+                        formatInstant(booking.scheduled_at, bookingZone(booking))
+                      }}</strong
+                      ><small>{{ durationLabel(booking.duration_minutes) }}</small>
+                    </div>
+                    <div>
+                      <span>Proposed schedule</span
+                      ><strong
+                        >{{ actionForm.controls.date.value || 'Select date' }}
+                        {{ actionForm.controls.time.value || '' }}</strong
+                      ><small>{{
+                        actionForm.controls.duration.value
+                          ? durationLabel(actionForm.controls.duration.value)
+                          : 'Duration required'
+                      }}</small>
+                    </div>
+                  </div>
+                  @if (endPreview('action')) {
+                    <p class="end-preview full">
+                      Calculated end: {{ endPreview('action') }}. The server result remains
+                      authoritative.
+                    </p>
+                  }
+                }
+                @if (
+                  selectedAction === 'cancel' ||
+                  selectedAction === 'no-show' ||
+                  selectedAction === 'reschedule' ||
+                  selectedAction === 'rebook'
+                ) {
+                  <label class="full"
+                    >Reason<textarea rows="3" maxlength="10000" formControlName="reason"></textarea>
+                    @if (fieldError('reason')) {
+                      <small class="field-error">{{ fieldError('reason') }}</small>
+                    }
+                  </label>
+                }
+                @if (
+                  selectedAction === 'confirm' ||
+                  selectedAction === 'attend' ||
+                  selectedAction === 'rebook'
+                ) {
+                  <label class="full"
+                    >Remarks (optional)<textarea
+                      rows="3"
+                      maxlength="10000"
+                      formControlName="remarks"
+                    ></textarea>
+                  </label>
+                }
+                @if (selectedAction === 'attend') {
+                  <label class="check-label full"
+                    ><input type="checkbox" formControlName="attendanceConfirmed" />I explicitly
+                    confirm this attendance record.</label
+                  >
+                  @if (fieldError('attendanceConfirmed')) {
+                    <p class="field-error full">{{ fieldError('attendanceConfirmed') }}</p>
+                  }
+                  <p class="branch-note full">
+                    Records attendance. Patient conversion is handled separately.
+                  </p>
+                }
+                @if (selectedAction === 'no-show') {
+                  <p class="branch-note full">
+                    This records the saved no-show outcome only. It does not mark the Lead lost or
+                    close it.
+                  </p>
+                }
+                @if (selectedAction === 'cancel') {
+                  <p class="branch-note full">
+                    The booking and its history remain recorded. The Lead status is unchanged.
+                  </p>
+                }
+                @if (selectedAction === 'rebook') {
+                  <p class="branch-note full">
+                    A linked new booking will be created. This concluded booking and its outcome
+                    remain unchanged.
+                  </p>
+                }
+                @if (fieldError('scheduled_at')) {
+                  <p class="field-error full">{{ fieldError('scheduled_at') }}</p>
+                }
+                @if (fieldError('duration_minutes')) {
+                  <p class="field-error full">{{ fieldError('duration_minutes') }}</p>
+                }
+                @if (fieldError('rebook')) {
+                  <p class="field-error full">{{ fieldError('rebook') }}</p>
+                }
+                @if (actionOccurrences().length) {
+                  <fieldset class="dst-options full">
+                    <legend>Choose the time occurrence</legend>
+                    @for (occurrence of actionOccurrences(); track occurrence.offset) {
+                      <label
+                        ><input
+                          type="radio"
+                          name="action-offset"
+                          [checked]="selectedActionOffset() === occurrence.offset"
+                          (change)="chooseOffset('action', occurrence.offset)"
+                        />{{ occurrence.label }}</label
+                      >
+                    }
+                  </fieldset>
+                }
+              </div>
+              @if (timezoneReviewRequired()) {
+                <div class="booking-alert" role="alert">
+                  The clinic timezone changed. Review the new schedule before saving.
+                  <button class="secondary-button" type="button" (click)="confirmTimezoneReview()">
+                    I reviewed the scheduling time
+                  </button>
+                </div>
+              }
+              <ng-container [ngTemplateOutlet]="mutationFeedback"></ng-container>
+              <footer class="modal-actions">
+                <button class="secondary-button" type="button" (click)="closeAction()">Back</button>
+                <button
+                  class="primary-button"
+                  type="submit"
+                  [disabled]="saving() || uncertainSubmission()"
+                >
+                  {{
+                    saving()
+                      ? 'Saving…'
+                      : 'Confirm ' +
+                        (selectedAction === 'no-show' ? 'No-show' : label(selectedAction))
+                  }}
+                </button>
+              </footer>
+            </form>
+          </section>
+        } @else {
+          <section class="detail-summary">
+            <div>
+              <span>Lead</span><strong>{{ booking.lead.name }}</strong
+              ><small>{{ booking.lead.tracking_id }}</small>
+            </div>
+            <div>
+              <span>Status</span><strong>{{ bookingDisplayLabel(booking) }}</strong>
+            </div>
+            <div>
+              <span>Service</span><strong>{{ booking.service?.label || 'Not recorded' }}</strong>
+            </div>
+            <div>
+              <span>Responsible staff</span><strong>{{ booking.responsible_user.label }}</strong>
+            </div>
+            <div>
+              <span>Scheduled</span
+              ><strong>{{ formatInstant(booking.scheduled_at, bookingZone(booking)) }}</strong
+              ><small>{{ timezoneLabel(booking) }}</small>
+            </div>
+            <div>
+              <span>Duration</span><strong>{{ durationLabel(booking.duration_minutes) }}</strong
+              ><small>End: {{ formatInstant(booking.ends_at, bookingZone(booking)) }}</small>
+            </div>
+            <div>
+              <span>Origin</span><strong>{{ label(booking.origin_type || booking.source) }}</strong>
+            </div>
+            @if (booking.rebooked_from_booking_id) {
+              <div>
+                <span>Rebooked from</span
+                ><button
+                  class="text-button"
+                  type="button"
+                  (click)="openDetail(booking.rebooked_from_booking_id!)"
+                >
+                  Open previous booking
+                </button>
+              </div>
+            }
+          </section>
+
+          @if (booking.attended_at || booking.no_show_reason || booking.cancellation_reason) {
+            <section class="outcome-summary">
+              <h3>Recorded outcome</h3>
+              @if (booking.attended_at) {
+                <p>
+                  <strong>Attended:</strong>
+                  {{ formatInstant(booking.attended_at, bookingZone(booking)) }}
+                </p>
+              }
+              @if (booking.attendance_remarks) {
+                <p><strong>Attendance remarks:</strong> {{ booking.attendance_remarks }}</p>
+              }
+              @if (booking.no_show_reason) {
+                <p><strong>No-show reason:</strong> {{ booking.no_show_reason }}</p>
+              }
+              @if (booking.cancellation_reason) {
+                <p><strong>Cancellation reason:</strong> {{ booking.cancellation_reason }}</p>
+              }
+            </section>
+          }
+
+          <section class="detail-actions" aria-labelledby="booking-actions-title">
+            <div class="detail-actions-copy">
+              <strong id="booking-actions-title">Booking actions</strong>
+              <small>Choose an action to update this appointment.</small>
+            </div>
+            <div class="detail-action-controls">
+              @if (
+                booking.capabilities.can_view_patient && booking.capabilities.existing_patient_id
+              ) {
+                <a
+                  class="secondary-button button-link"
+                  [routerLink]="['/patients', booking.capabilities.existing_patient_id]"
+                >
+                  View Patient
+                </a>
+              }
+              @if (hasDetailMenuActions(booking)) {
+                <details class="booking-action-menu detail-action-menu">
+                  <summary>
+                    <span>Manage booking</span>
+                    <span class="booking-action-chevron" aria-hidden="true">&#9662;</span>
+                  </summary>
+                  <div class="booking-action-menu-panel" aria-label="Available booking actions">
+                    @if (booking.capabilities.can_confirm) {
+                      <button type="button" (click)="startAction('confirm')">
+                        Confirm booking
+                      </button>
+                    }
+                    @if (booking.capabilities.can_mark_attended) {
+                      <button type="button" (click)="startAction('attend')">Mark attended</button>
+                    }
+                    @if (booking.capabilities.can_mark_no_show) {
+                      <button type="button" (click)="startAction('no-show')">Mark no-show</button>
+                    }
+                    @if (booking.capabilities.can_reschedule) {
+                      <button type="button" (click)="startAction('reschedule')">
+                        Reschedule appointment
+                      </button>
+                    }
+                    @if (booking.capabilities.can_rebook) {
+                      <button type="button" (click)="startAction('rebook')">
+                        Rebook appointment
+                      </button>
+                    }
+                    @if (canUseCombinedConversion(booking)) {
+                      <button type="button" (click)="openPatientConversion(booking.id)">
+                        {{ combinedActionLabel(booking) }}
+                      </button>
+                    } @else if (shouldExplainCombinedBlock(booking)) {
+                      <button type="button" disabled aria-describedby="detail-combined-block">
+                        {{ combinedActionLabel(booking) }}
+                      </button>
+                      <small class="combined-block-reason" id="detail-combined-block">
+                        Unavailable: {{ patientConversionBlockingMessage(booking) }}
+                      </small>
+                    }
+                    @if (booking.capabilities.can_cancel) {
+                      <button
+                        class="destructive-menu-action"
+                        type="button"
+                        (click)="startAction('cancel')"
+                      >
+                        Cancel booking
+                      </button>
+                    }
+                  </div>
+                </details>
+              } @else if (
+                !booking.capabilities.can_view_patient || !booking.capabilities.existing_patient_id
+              ) {
+                <p class="muted-line">No booking actions are currently available.</p>
+              }
+            </div>
+          </section>
+
+          <section class="history-section">
+            <div class="section-heading">
+              <h3>Schedule and outcome history</h3>
+              <span>{{ historyTotal() }} events</span>
+            </div>
+            @if (!history().length) {
+              <p class="muted-line">No history events were returned.</p>
+            }
+            <ol class="history-list">
+              @for (event of history(); track event.id) {
+                <li>
+                  <div class="history-heading">
+                    <strong>{{ label(event.event_type) }}</strong
+                    ><time>{{
+                      formatInstant(event.recorded_at, event.new_timezone || bookingZone(booking))
+                    }}</time>
+                  </div>
+                  <p>{{ label(event.previous_status) }} → {{ label(event.new_status) }}</p>
+                  @if (event.event_type === 'rescheduled') {
+                    <p>
+                      From
+                      {{
+                        formatInstant(
+                          event.previous_scheduled_at,
+                          event.previous_timezone || bookingZone(booking)
+                        )
+                      }}
+                      ({{ durationLabel(event.previous_duration_minutes) }})
+                    </p>
+                    <p>
+                      To {{ formatInstant(event.new_scheduled_at, event.new_timezone) }} ({{
+                        durationLabel(event.new_duration_minutes)
+                      }})
+                    </p>
+                  } @else {
+                    <p>
+                      Schedule: {{ formatInstant(event.new_scheduled_at, event.new_timezone) }} ·
+                      {{ durationLabel(event.new_duration_minutes) }}
+                    </p>
+                  }
+                  @if (event.actual_at) {
+                    <p>
+                      Actual attendance: {{ formatInstant(event.actual_at, event.new_timezone) }}
+                    </p>
+                  }
+                  @if (event.reason) {
+                    <p>Reason: {{ event.reason }}</p>
+                  }
+                  @if (event.remarks) {
+                    <p>Remarks: {{ event.remarks }}</p>
+                  }
+                  @if (event.related_booking_id) {
+                    <button
+                      class="text-button"
+                      type="button"
+                      (click)="openDetail(event.related_booking_id)"
+                    >
+                      Open linked booking
+                    </button>
+                  }
+                  <small>Recorded by {{ event.recorded_by }}</small>
+                </li>
+              }
+            </ol>
+            @if (historyPageCount() > 1) {
+              <div class="booking-pagination history-pagination">
+                <span>History page {{ historyPage() }} of {{ historyPageCount() }}</span>
+                <div>
+                  <button
+                    type="button"
+                    [disabled]="historyPage() <= 1"
+                    (click)="loadHistoryPage(historyPage() - 1)"
+                  >
+                    Previous
+                  </button>
+                  <button
+                    type="button"
+                    [disabled]="historyPage() >= historyPageCount()"
+                    (click)="loadHistoryPage(historyPage() + 1)"
+                  >
+                    Next
+                  </button>
+                </div>
+              </div>
+            }
+          </section>
+        }
+      }
+    </section>
+  </div>
+}
+
+<ng-template #mutationFeedback>
+  @if (mutationError()) {
+    <p class="booking-alert" role="alert">{{ mutationError() }}</p>
+  }
+  @if (uncertainSubmission()) {
+    <button
+      class="primary-button retry-button"
+      type="button"
+      [disabled]="saving()"
+      (click)="retrySameSubmission()"
+    >
+      {{ saving() ? 'Checking…' : 'Check / retry same submission' }}
+    </button>
+  }
+</ng-template>

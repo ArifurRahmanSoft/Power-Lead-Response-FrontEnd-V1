@@ -1,20 +1,20 @@
 <header class="lead-page-header">
   <div>
-    <p class="eyebrow">Customer relationships</p>
-    <h1>Customers</h1>
-    <p>View direct customers and customers linked through explicit lead conversions.</p>
+    <p class="eyebrow">Clinic relationships</p>
+    <h1>Patients</h1>
+    <p>View direct-entry Patients and Patients linked through explicit Lead conversions.</p>
   </div>
   @if (auth.hasPermission(permissions.customersCreate)) {
-    <a class="primary-button" routerLink="/customers/new">Add Customer</a>
+    <a class="primary-button" routerLink="/patients/new">Add Patient</a>
   }
 </header>
 
 <form class="lead-filter-panel customer-filter-panel" (ngSubmit)="applySearch()">
   <div class="filter-panel-heading">
     <div>
-      <p class="eyebrow">Customer finder</p>
-      <h2>Find a customer</h2>
-      <p>Search by name, email, or company.</p>
+      <p class="eyebrow">Patient finder</p>
+      <h2>Find a Patient</h2>
+      <p>Search by name, identifier, email, mobile, or WhatsApp.</p>
     </div>
     <div class="filter-actions">
       <button class="secondary-button" type="button" (click)="clearSearch()">Reset</button>
@@ -22,18 +22,12 @@
     </div>
   </div>
   <label class="search-wide">
-    Search customers
+    Search Patients
     <span class="search-control">
       <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path
-          d="m21 21-4.35-4.35m2.35-5.65a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z"
-          fill="none"
-          stroke="currentColor"
-          stroke-linecap="round"
-          stroke-width="2"
-        />
+        <path d="m21 21-4.35-4.35m2.35-5.65a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2" />
       </svg>
-      <input type="search" [formControl]="search" placeholder="Name, email, or company" />
+      <input type="search" [formControl]="search" placeholder="Name, identifier, email, mobile, or WhatsApp" />
     </span>
   </label>
 </form>
@@ -42,64 +36,62 @@
   <p class="lead-alert" role="alert">{{ errorMessage() }}</p>
 }
 
-<section class="lead-panel" aria-label="Customer results">
+<section class="lead-panel" aria-label="Patient results">
   @if (loading()) {
-    <div class="lead-state" role="status">Loading customers…</div>
+    <div class="lead-state" role="status">Loading Patients…</div>
   } @else if (permissionDenied()) {
     <div class="lead-state error">
       <strong>Permission denied</strong>
-      <p>Your role cannot view customers in this workspace.</p>
+      <p>Your role cannot view Patients in this workspace.</p>
     </div>
   } @else if (!items().length) {
     <div class="lead-state">
-      <strong>No customers found</strong>
-      <p>Add a direct customer or set an eligible lead as a customer.</p>
+      <strong>No Patients found</strong>
+      <p>Add a Patient directly or convert an eligible attended Booking.</p>
     </div>
   } @else {
     <div class="lead-table-wrap">
       <table>
         <thead>
           <tr>
-            <th>Customer</th>
-            <th>Email</th>
-            <th>Company</th>
-            <th class="customer-source-column">Source</th>
-            <th>Relationship consent</th>
+            <th>Patient</th>
+            <th>Identifier</th>
+            <th>Contact</th>
+            <th class="customer-source-column">Origin</th>
+            <th>Conversion</th>
             <th>Created</th>
             <th><span class="visually-hidden">Actions</span></th>
           </tr>
         </thead>
         <tbody>
-          @for (customer of items(); track customer.id) {
+          @for (patient of items(); track patient.id) {
             <tr>
+              <td><strong>{{ patient.name }}</strong></td>
+              <td><span class="cell-secondary">{{ patient.display_identifier }}</span></td>
               <td>
-                <strong>{{ customer.first_name }} {{ customer.last_name }}</strong>
+                @if (patient.phone) { <span>{{ patient.phone }}</span> }
+                @if (patient.whatsapp_number) { <small class="cell-secondary">WhatsApp: {{ patient.whatsapp_number }}</small> }
+                @if (patient.email) { <small class="cell-secondary">{{ patient.email }}</small> }
+                @if (!patient.phone && !patient.whatsapp_number && !patient.email) { <span>Not provided</span> }
               </td>
-              <td>{{ customer.email }}</td>
-              <td>{{ customer.company || '—' }}</td>
               <td class="customer-source-column">
-                @if (isLeadDerived(customer)) {
-                  <span class="lead-badge source-lead">Lead</span>
-                  @if (sourceLeadLabel(customer); as sourceLabel) {
-                    <small class="cell-secondary">{{ sourceLabel }}</small>
-                  }
-                } @else if (isDirect(customer)) {
-                  <span class="lead-badge">Direct</span>
-                } @else {
-                  <span class="source-unknown" title="Customer origin was not provided"
-                    >Unknown</span
-                  >
+                <span [class.source-unknown]="patient.origin.type === 'unknown'">{{ originLabel(patient.origin.type) }}</span>
+                @if (patient.origin.source_lead_count) {
+                  <small class="cell-secondary">{{ patient.origin.source_lead_count }} source {{ patient.origin.source_lead_count === 1 ? 'Lead' : 'Leads' }}</small>
                 }
               </td>
               <td>
-                <span class="lead-badge">{{ customer.communication_consent_status }}</span>
+                @if (patient.origin.latest_converted_at) {
+                  <span>{{ patient.origin.latest_converted_at | date: 'medium' }}</span>
+                  <small class="cell-secondary">{{ patient.origin.attendance_based_conversion_count }} attendance-based</small>
+                } @else { <span>Not recorded</span> }
               </td>
-              <td>{{ customer.created_at | date: 'mediumDate' }}</td>
+              <td>{{ patient.created_at | date: 'mediumDate' }}</td>
               <td>
                 <div class="row-actions">
-                  <a [routerLink]="['/customers', customer.id]">View</a>
+                  <a [routerLink]="['/patients', patient.id]">View</a>
                   @if (auth.hasPermission(permissions.customersUpdate)) {
-                    <a [routerLink]="['/customers', customer.id, 'edit']">Edit</a>
+                    <a [routerLink]="['/patients', patient.id, 'edit']">Edit</a>
                   }
                 </div>
               </td>
@@ -109,14 +101,10 @@
       </table>
     </div>
     <div class="lead-pagination">
-      <span>Page {{ page() }} of {{ pageCount() }} · {{ total() }} customers</span>
+      <span>Page {{ page() }} of {{ pageCount() }} · {{ total() }} Patients</span>
       <div>
-        <button type="button" [disabled]="page() <= 1" (click)="goToPage(page() - 1)">
-          Previous
-        </button>
-        <button type="button" [disabled]="page() >= pageCount()" (click)="goToPage(page() + 1)">
-          Next
-        </button>
+        <button type="button" [disabled]="page() <= 1" (click)="goToPage(page() - 1)">Previous</button>
+        <button type="button" [disabled]="page() >= pageCount()" (click)="goToPage(page() + 1)">Next</button>
       </div>
     </div>
   }

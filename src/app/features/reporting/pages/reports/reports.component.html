@@ -1,0 +1,318 @@
+<header class="reports-header">
+  <div>
+    <p class="eyebrow">Clinic reporting</p>
+    <h1>Reports</h1>
+    <p>Read-only operational reports calculated in the clinic timezone.</p>
+  </div>
+  @if (data(); as report) {
+    <div class="report-context">
+      <span>{{ report.context.timezone }}</span>
+      <span>Updated {{ formatInstant(report.context.calculated_at) }}</span>
+    </div>
+  }
+</header>
+
+<nav class="report-tabs" aria-label="Clinic reports">
+  @for (option of configs; track option.code) {
+    @if (canAccess(option.code)) {
+      <a
+        [routerLink]="['/reports', option.code]"
+        [queryParams]="tabQueryParams(option.code)"
+        routerLinkActive="active"
+        >{{ option.label }}</a
+      >
+    } @else {
+      <span class="disabled" [title]="'customers.view permission is required'">
+        {{ option.label }}
+        <small>Restricted</small>
+      </span>
+    }
+  }
+</nav>
+
+<section class="report-introduction">
+  <div>
+    <p class="eyebrow">{{ config().dateBasis }}</p>
+    <h2>{{ config().label }}</h2>
+    <p>{{ config().purpose }}</p>
+  </div>
+  @if (canExport()) {
+    <button type="button" [disabled]="exporting() || !data()" (click)="exportReport()">
+      {{ exporting() ? 'Preparing Excel…' : 'Export Excel' }}
+    </button>
+  }
+</section>
+
+@if (exportError()) {
+  <p class="report-message error" role="alert">{{ exportError() }}</p>
+}
+
+<form class="report-filters" [formGroup]="filters" (ngSubmit)="applyFilters()">
+  <div class="filter-field">
+    <label for="report-preset">Period</label>
+    <select id="report-preset" formControlName="preset" (change)="selectPreset()">
+      @for (preset of presets; track preset.value) {
+        <option [value]="preset.value">{{ preset.label }}</option>
+      }
+    </select>
+  </div>
+  @if (filters.controls.preset.value === 'custom') {
+    <div class="filter-field">
+      <label for="report-from">From</label>
+      <input id="report-from" type="date" formControlName="dateFrom" />
+    </div>
+    <div class="filter-field">
+      <label for="report-to">To</label>
+      <input id="report-to" type="date" formControlName="dateTo" />
+    </div>
+  } @else {
+    <div class="range-readout">
+      <span>Date range</span>
+      <strong>{{ filters.controls.dateFrom.value }} — {{ filters.controls.dateTo.value }}</strong>
+    </div>
+  }
+  @if ((selectors()?.scopes?.length || 0) > 1) {
+    <div class="filter-field">
+      <label for="report-scope">Scope</label>
+      <select id="report-scope" formControlName="scope">
+        @for (scope of selectors()!.scopes; track scope) {
+          <option [value]="scope">{{ scope === 'team' ? 'Team' : 'My records' }}</option>
+        }
+      </select>
+    </div>
+  }
+  @if (hasFilter('sourceId')) {
+    <div class="filter-field">
+      <label for="report-source">Source</label>
+      <select id="report-source" formControlName="sourceId">
+        <option value="">All sources</option>
+        @for (source of selectors()?.sources || []; track source.id) {
+          <option [value]="source.id">{{ source.label }}</option>
+        }
+      </select>
+    </div>
+  }
+  @if (hasFilter('serviceId')) {
+    <div class="filter-field">
+      <label for="report-service">Service</label>
+      <select id="report-service" formControlName="serviceId">
+        <option value="">All services</option>
+        @for (service of selectors()?.services || []; track service.id) {
+          <option [value]="service.id">{{ service.label }}</option>
+        }
+      </select>
+    </div>
+  }
+  @if (hasFilter('ownerId')) {
+    <div class="filter-field">
+      <label for="report-owner">Owner</label>
+      <select id="report-owner" formControlName="ownerId">
+        <option value="">All available owners</option>
+        @for (owner of selectors()?.owners || []; track owner.id) {
+          <option [value]="owner.id">{{ owner.label }}</option>
+        }
+      </select>
+    </div>
+  }
+  @if (hasFilter('assigneeId')) {
+    <div class="filter-field">
+      <label for="report-assignee">Assignee</label>
+      <select id="report-assignee" formControlName="assigneeId">
+        <option value="">All available assignees</option>
+        @for (owner of selectors()?.owners || []; track owner.id) {
+          <option [value]="owner.id">{{ owner.label }}</option>
+        }
+      </select>
+    </div>
+  }
+  @if (hasFilter('responsibleId')) {
+    <div class="filter-field">
+      <label for="report-responsible">Responsible staff</label>
+      <select id="report-responsible" formControlName="responsibleId">
+        <option value="">All available staff</option>
+        @for (owner of selectors()?.owners || []; track owner.id) {
+          <option [value]="owner.id">{{ owner.label }}</option>
+        }
+      </select>
+    </div>
+  }
+  @if (hasFilter('lifecycle')) {
+    <div class="filter-field">
+      <label for="report-lifecycle">Lifecycle</label>
+      <select id="report-lifecycle" formControlName="lifecycle">
+        <option value="">All lifecycle statuses</option>
+        @for (status of leadStatuses; track status) {
+          <option [value]="status">{{ label(status) }}</option>
+        }
+      </select>
+    </div>
+  }
+  @if (hasFilter('operationalPosition')) {
+    <div class="filter-field">
+      <label for="report-position">Current position</label>
+      <select id="report-position" formControlName="operationalPosition">
+        <option value="">All positions</option>
+        @for (position of operationalPositions; track position) {
+          <option [value]="position">{{ label(position) }}</option>
+        }
+      </select>
+    </div>
+  }
+  @if (hasFilter('status')) {
+    <div class="filter-field">
+      <label for="report-status">Status</label>
+      <select id="report-status" formControlName="status">
+        <option value="">All statuses</option>
+        @if (currentReport() === 'follow-up-performance') {
+          @for (status of followUpStatuses; track status) {
+            <option [value]="status">{{ label(status) }}</option>
+          }
+        } @else {
+          @for (status of bookingStatuses; track status) {
+            <option [value]="status">{{ label(status) }}</option>
+          }
+        }
+      </select>
+    </div>
+  }
+  @if (hasFilter('outcome')) {
+    <div class="filter-field">
+      <label for="report-outcome">Outcome</label>
+      <select id="report-outcome" formControlName="outcome">
+        <option value="">All recorded outcomes</option>
+        @for (outcome of followUpOutcomes; track outcome) {
+          <option [value]="outcome">{{ label(outcome) }}</option>
+        }
+      </select>
+    </div>
+  }
+  @if (hasFilter('converted')) {
+    <div class="filter-field">
+      <label for="report-converted">Converted</label>
+      <select id="report-converted" formControlName="converted">
+        <option value="">All cohort Leads</option>
+        <option value="true">Converted</option>
+        <option value="false">Not converted</option>
+      </select>
+    </div>
+  }
+  <div class="filter-actions">
+    <button type="button" class="secondary" (click)="resetFilters()">Reset</button>
+    <button type="submit" class="primary">Apply</button>
+  </div>
+</form>
+
+@if (formError()) {
+  <p class="report-message error" role="alert">{{ formError() }}</p>
+}
+@if (selectorError()) {
+  <p class="report-message warning" role="status">{{ selectorError() }}</p>
+}
+
+@if (loading()) {
+  <section class="report-state" aria-live="polite">Loading report…</section>
+} @else if (error()) {
+  <section class="report-state error" role="alert">
+    <strong>Report unavailable</strong>
+    <p>{{ error() }}</p>
+    @if (canConfigureTimezone() && error().includes('timezone')) {
+      <a routerLink="/settings/date-time">Configure clinic timezone</a>
+    }
+    <button type="button" (click)="refresh()">Try again</button>
+  </section>
+} @else if (data(); as report) {
+  <section class="summary-grid" aria-label="Report summary">
+    @for (card of summaryCards(); track card.label) {
+      <article [class.warning]="card.warning">
+        <span>{{ card.label }}</span>
+        <strong>{{ card.value }}</strong>
+        @if (card.detail) {
+          <small>{{ card.detail }}</small>
+        }
+      </article>
+    }
+  </section>
+
+  <section class="report-table-card">
+    <div class="table-heading">
+      <div>
+        <h2>{{ config().label }} records</h2>
+        <p>
+          {{ report.total }} result{{ report.total === 1 ? '' : 's' }} ·
+          {{ report.context.scope_description }}
+        </p>
+      </div>
+      <button type="button" [disabled]="refreshing()" (click)="refresh()">
+        {{ refreshing() ? 'Refreshing…' : 'Refresh' }}
+      </button>
+    </div>
+
+    @if (report.items.length) {
+      <div class="report-table-wrap">
+        <table [attr.aria-label]="config().label + ' report results'">
+          <thead>
+            <tr>
+              @for (column of config().columns; track column.key) {
+                <th [attr.aria-sort]="sortState(column)">
+                  @if (column.sort) {
+                    <button type="button" (click)="sortBy(column)">
+                      {{ column.label }}
+                      @if (currentSort() === column.sort) {
+                        <span aria-hidden="true">{{
+                          currentDirection() === 'asc' ? '↑' : '↓'
+                        }}</span>
+                      }
+                    </button>
+                  } @else {
+                    {{ column.label }}
+                  }
+                </th>
+              }
+            </tr>
+          </thead>
+          <tbody>
+            @for (item of report.items; track $index) {
+              <tr>
+                @for (column of config().columns; track column.key) {
+                  <td [attr.data-label]="column.label">{{ cellValue(item, column) }}</td>
+                }
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <div class="empty-report">
+        <strong>No report rows</strong>
+        <p>No records match the applied date range, scope and filters.</p>
+      </div>
+    }
+
+    <footer class="pagination">
+      <span>Page {{ report.page }} of {{ pageCount() }}</span>
+      <div>
+        <button type="button" [disabled]="report.page <= 1" (click)="goToPage(report.page - 1)">
+          Previous
+        </button>
+        <button
+          type="button"
+          [disabled]="report.page >= pageCount()"
+          (click)="goToPage(report.page + 1)"
+        >
+          Next
+        </button>
+      </div>
+    </footer>
+  </section>
+
+  @if (report.data_quality.length) {
+    <details class="data-quality">
+      <summary>Data quality notes ({{ report.data_quality.length }})</summary>
+      <ul>
+        @for (notice of report.data_quality; track notice.code) {
+          <li>{{ notice.message }}</li>
+        }
+      </ul>
+    </details>
+  }
+}

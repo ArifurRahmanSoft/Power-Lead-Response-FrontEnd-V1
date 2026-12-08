@@ -195,7 +195,7 @@ describe('CustomerFormComponent', () => {
     expect(component.duplicateCustomerId()).toBe('customer-existing');
     expect(component.form.get('email')?.value).toBe('JANE@EXAMPLE.COM');
     expect(
-      fixture.nativeElement.querySelector('a[href="/customers/customer-existing"]'),
+      fixture.nativeElement.querySelector('a[href="/patients/customer-existing"]'),
     ).not.toBeNull();
   });
 
@@ -229,6 +229,6 @@ describe('CustomerFormComponent', () => {
     fixture.detectChanges();
     const save = fixture.nativeElement.querySelector('button[type="submit"]') as HTMLButtonElement;
     expect(save.disabled).toBe(true);
-    expect(fixture.nativeElement.textContent).toContain('cannot save customer changes');
+    expect(fixture.nativeElement.textContent).toContain('cannot save Patient changes');
   });
 });

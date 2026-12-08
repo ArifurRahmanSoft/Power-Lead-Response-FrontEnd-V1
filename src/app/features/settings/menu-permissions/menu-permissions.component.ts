@@ -92,7 +92,12 @@ export class MenuPermissionsComponent {
   }
 
   protected permissionKey(item: MenuCatalogItem, action: MenuAction): PermissionKey {
-    return `${item.key}.${action}` as PermissionKey;
+    const actionIndex = item.actions.indexOf(action);
+    const permissionKey = item.permission_keys[actionIndex];
+    if (!permissionKey) {
+      throw new Error(`The menu catalog does not map ${item.key}.${action} to a permission key.`);
+    }
+    return permissionKey;
   }
 
   protected isChecked(item: MenuCatalogItem, action: MenuAction): boolean {

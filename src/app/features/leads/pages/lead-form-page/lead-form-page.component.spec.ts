@@ -1,11 +1,13 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, UrlTree, convertToParamMap, provideRouter } from '@angular/router';
-import { NEVER } from 'rxjs';
+import { NEVER, of, throwError } from 'rxjs';
 
 import { AuthService } from '../../../../core/services/auth.service';
 import { SettingsService } from '../../../../core/services/settings.service';
 import { Lead } from '../../models/lead.models';
 import { LeadsService } from '../../services/leads.service';
+import { ClinicIntakeService } from '../../services/clinic-intake.service';
 import { LeadFormPageComponent } from './lead-form-page.component';
 
 const savedLead = { id: 'lead-id' } as Lead;
@@ -14,6 +16,8 @@ describe('LeadFormPageComponent navigation', () => {
   function createComponent(
     params: Record<string, string> = {},
     queryParams: Record<string, string> = {},
+    leadsService: { get: ReturnType<typeof vi.fn> } = { get: vi.fn(() => NEVER) },
+    clinicService: { get: ReturnType<typeof vi.fn> } = { get: vi.fn(() => NEVER) },
   ) {
     TestBed.configureTestingModule({
       imports: [LeadFormPageComponent],
@@ -30,7 +34,8 @@ describe('LeadFormPageComponent navigation', () => {
         },
         { provide: AuthService, useValue: { hasPermission: () => false } },
         { provide: SettingsService, useValue: {} },
-        { provide: LeadsService, useValue: { get: () => NEVER } },
+        { provide: LeadsService, useValue: leadsService },
+        { provide: ClinicIntakeService, useValue: clinicService },
       ],
     });
     return TestBed.createComponent(LeadFormPageComponent).componentInstance as unknown as {
@@ -63,5 +68,36 @@ describe('LeadFormPageComponent navigation', () => {
     expect(navigate).toHaveBeenCalledWith(['/leads', savedLead.id], {
       queryParams: { saved: '1' },
     });
+  });
+
+  it('uses clinic creation by default on the existing New Lead route', () => {
+    const component = createComponent() as any;
+
+    expect(component.clinicMode()).toBe(true);
+    expect(component.editing).toBe(false);
+  });
+
+  it('keeps the existing editor for a historical lead that cannot be initialized by PATCH', () => {
+    const historical = { id: 'legacy-id', tracking_id: 'PL-LEGACY' } as Lead;
+    const component = createComponent(
+      { id: historical.id },
+      {},
+      { get: vi.fn(() => of({ success: true, data: historical })) },
+      {
+        get: vi.fn(() =>
+          throwError(
+            () =>
+              new HttpErrorResponse({
+                status: 404,
+                error: { detail: 'Clinic intake not found' },
+              }),
+          ),
+        ),
+      },
+    ) as any;
+
+    expect(component.clinicMode()).toBe(false);
+    expect(component.lead()).toBe(historical);
+    expect(component.clinicDetectionWarning()).toContain('cannot initialize');
   });
 });

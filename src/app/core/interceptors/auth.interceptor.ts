@@ -25,7 +25,14 @@ const LOCALLY_HANDLED_FORBIDDEN_PATHS = new Set([
 function isLocallyHandledForbiddenPath(path: string): boolean {
   return (
     LOCALLY_HANDLED_FORBIDDEN_PATHS.has(path) ||
+    path === '/leads/communications' ||
+    /^\/leads\/[^/]+\/communications$/.test(path) ||
+    path === '/leads/import-template' ||
+    path === '/leads/imports/preview' ||
+    path.startsWith('/leads/imports/') ||
     path.startsWith('/messages/whatsapp') ||
+    path.startsWith('/messages/receive-mail') ||
+    path.startsWith('/mail/receiver-accounts') ||
     path.startsWith('/sms/batches/') ||
     path.startsWith('/sms/messages/')
   );

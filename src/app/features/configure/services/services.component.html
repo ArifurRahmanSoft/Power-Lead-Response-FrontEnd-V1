@@ -1,0 +1,409 @@
+<header class="page-header">
+  <p>Configure</p>
+  <div class="page-title-row">
+    <div>
+      <h1>Service</h1>
+      <span>Manage the services available to this workspace.</span>
+    </div>
+    @if (auth.hasPermission(permissions.servicesCreate)) {
+      <button class="primary-button" type="button" (click)="openCreate()">Add service</button>
+    }
+  </div>
+</header>
+
+<div class="toolbar service-toolbar">
+  <div class="search-field">
+    <label for="service-search">Search services</label>
+    <input
+      id="service-search"
+      type="search"
+      [formControl]="searchControl"
+      placeholder="Search name or short name"
+      autocomplete="off"
+    />
+  </div>
+  <div class="filter-field">
+    <label for="service-status-filter">Status</label>
+    <select id="service-status-filter" [formControl]="statusControl">
+      <option value="">All statuses</option>
+      <option value="active">Active</option>
+      <option value="inactive">Inactive</option>
+    </select>
+  </div>
+</div>
+
+@if (notice()) {
+  <div class="notice notice-row" role="status">
+    <span>{{ notice() }}</span>
+    <button type="button" aria-label="Dismiss notification" (click)="dismissNotice()">
+      &times;
+    </button>
+  </div>
+}
+
+<section class="panel services-panel" aria-label="Services">
+  @if (loading()) {
+    <div class="state-box" role="status">Loading services&hellip;</div>
+  } @else if (listError()) {
+    <div class="state-box error-state" role="alert">
+      <p>{{ listError() }}</p>
+      <button class="secondary-button" type="button" (click)="loadServices()">Retry</button>
+    </div>
+  } @else if (services().length === 0) {
+    <div class="state-box">
+      {{
+        searchControl.value || statusControl.value
+          ? 'No services match these filters.'
+          : 'No services have been configured.'
+      }}
+    </div>
+  } @else {
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Service Name</th>
+            <th>Short Name</th>
+            <th>Status</th>
+            <th>Created Time</th>
+            <th>Updated Time</th>
+            <th class="actions-heading">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (service of services(); track service.oid) {
+            <tr>
+              <td>{{ service.oid }}</td>
+              <td>
+                <strong>{{ service.service_name }}</strong>
+              </td>
+              <td>{{ service.service_short_name }}</td>
+              <td>
+                <span
+                  class="badge"
+                  [class.active]="service.status === 'active'"
+                  [class.inactive]="service.status === 'inactive'"
+                  >{{ service.status === 'active' ? 'Active' : 'Inactive' }}</span
+                >
+              </td>
+              <td>{{ service.created_at | date: 'medium' }}</td>
+              <td>{{ service.updated_at | date: 'medium' }}</td>
+              <td class="actions">
+                <button class="icon-button" type="button" (click)="openDetail(service, 'view')">
+                  View
+                </button>
+                @if (auth.hasPermission(permissions.servicesUpdate)) {
+                  <button class="icon-button" type="button" (click)="openDetail(service, 'edit')">
+                    Edit
+                  </button>
+                }
+                @if (auth.hasPermission(permissions.servicesDelete)) {
+                  <button class="icon-button danger" type="button" (click)="confirmDelete(service)">
+                    Delete
+                  </button>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <div class="pagination">
+      <span>Page {{ page() }} of {{ pageCount() }} &middot; {{ total() }} services</span>
+      <button
+        type="button"
+        [disabled]="page() <= 1 || loading()"
+        (click)="loadServices(page() - 1)"
+      >
+        Previous
+      </button>
+      <button
+        type="button"
+        [disabled]="page() >= pageCount() || loading()"
+        (click)="loadServices(page() + 1)"
+      >
+        Next
+      </button>
+    </div>
+  }
+</section>
+
+@if (modalMode(); as mode) {
+  <div class="modal-backdrop" (click)="closeModal()">
+    <section
+      #dialog
+      class="modal wide"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="service-dialog-title"
+      tabindex="-1"
+      (click)="$event.stopPropagation()"
+    >
+      <div class="modal-heading">
+        <div>
+          <p>Service configuration</p>
+          <h2 id="service-dialog-title">
+            {{
+              mode === 'create'
+                ? 'Add service'
+                : mode === 'edit'
+                  ? 'Edit service'
+                  : 'Service details'
+            }}
+          </h2>
+        </div>
+        <button
+          class="modal-close"
+          type="button"
+          aria-label="Close dialog"
+          [disabled]="saving()"
+          (click)="closeModal()"
+        >
+          &times;
+        </button>
+      </div>
+
+      @if (detailLoading()) {
+        <div class="state-box" role="status">Loading service&hellip;</div>
+      } @else if (mode !== 'create' && !selectedService()) {
+        <div class="dialog-error" role="alert">{{ modalError() }}</div>
+        <div class="form-actions">
+          <button class="secondary-button" type="button" (click)="closeModal()">Close</button>
+        </div>
+      } @else if (mode === 'view' && selectedService(); as service) {
+        <dl class="detail-grid">
+          <div>
+            <dt>ID</dt>
+            <dd>{{ service.oid }}</dd>
+          </div>
+          <div>
+            <dt>Status</dt>
+            <dd>
+              <span
+                class="badge"
+                [class.active]="service.status === 'active'"
+                [class.inactive]="service.status === 'inactive'"
+                >{{ service.status === 'active' ? 'Active' : 'Inactive' }}</span
+              >
+            </dd>
+          </div>
+          <div>
+            <dt>Service Name</dt>
+            <dd>{{ service.service_name }}</dd>
+          </div>
+          <div>
+            <dt>Short Name</dt>
+            <dd>{{ service.service_short_name }}</dd>
+          </div>
+          <div>
+            <dt>Created By</dt>
+            <dd>{{ service.created_by }}</dd>
+          </div>
+          <div>
+            <dt>Created Time</dt>
+            <dd>{{ service.created_at | date: 'medium' }}</dd>
+          </div>
+          <div>
+            <dt>Updated By</dt>
+            <dd>{{ service.updated_by }}</dd>
+          </div>
+          <div>
+            <dt>Updated Time</dt>
+            <dd>{{ service.updated_at | date: 'medium' }}</dd>
+          </div>
+          <div>
+            <dt>Version</dt>
+            <dd>{{ service.row_version }}</dd>
+          </div>
+        </dl>
+        <div class="form-actions">
+          <button class="secondary-button" type="button" data-autofocus (click)="closeModal()">
+            Close
+          </button>
+          @if (auth.hasPermission(permissions.servicesUpdate)) {
+            <button class="primary-button" type="button" (click)="startEditing()">
+              Edit service
+            </button>
+          }
+        </div>
+      } @else {
+        @if (modalError()) {
+          <div class="dialog-error" role="alert">{{ modalError() }}</div>
+        }
+        @if (conflict()) {
+          <div class="conflict-actions">
+            <p>
+              Your entries are preserved. Reload the current record to review the latest version
+              before applying your changes again.
+            </p>
+            <button
+              class="secondary-button"
+              type="button"
+              [disabled]="detailLoading()"
+              (click)="reloadAfterConflict()"
+            >
+              Reload current record
+            </button>
+          </div>
+        }
+        <form [formGroup]="serviceForm" (ngSubmit)="saveService()" novalidate>
+          <div class="form-grid">
+            <div class="form-field full">
+              <label for="service-name">Service Name</label>
+              <input
+                id="service-name"
+                formControlName="service_name"
+                maxlength="150"
+                data-autofocus
+                [attr.aria-invalid]="!!fieldError('service_name')"
+                [attr.aria-describedby]="fieldError('service_name') ? 'service-name-error' : null"
+              />
+              @if (fieldError('service_name')) {
+                <p id="service-name-error" class="field-error" role="alert">
+                  {{ fieldError('service_name') }}
+                </p>
+              }
+            </div>
+            <div class="form-field">
+              <label for="service-short-name">Short Name</label>
+              <input
+                id="service-short-name"
+                formControlName="service_short_name"
+                maxlength="50"
+                [attr.aria-invalid]="!!fieldError('service_short_name')"
+                [attr.aria-describedby]="
+                  fieldError('service_short_name') ? 'service-short-name-error' : null
+                "
+              />
+              @if (fieldError('service_short_name')) {
+                <p id="service-short-name-error" class="field-error" role="alert">
+                  {{ fieldError('service_short_name') }}
+                </p>
+              }
+            </div>
+            <div class="form-field">
+              <label for="service-status">Status</label>
+              <select
+                id="service-status"
+                formControlName="status"
+                [attr.aria-invalid]="!!fieldError('status')"
+              >
+                <option value="active">Active</option>
+                <option value="inactive">Inactive</option>
+              </select>
+              @if (fieldError('status')) {
+                <p class="field-error" role="alert">{{ fieldError('status') }}</p>
+              }
+            </div>
+          </div>
+
+          @if (mode === 'edit' && selectedService(); as service) {
+            <section class="audit-section" aria-label="Audit information">
+              <h3>Audit information</h3>
+              <dl class="detail-grid compact">
+                <div>
+                  <dt>ID</dt>
+                  <dd>{{ service.oid }}</dd>
+                </div>
+                <div>
+                  <dt>Version</dt>
+                  <dd>{{ service.row_version }}</dd>
+                </div>
+                <div>
+                  <dt>Created By</dt>
+                  <dd>{{ service.created_by }}</dd>
+                </div>
+                <div>
+                  <dt>Created Time</dt>
+                  <dd>{{ service.created_at | date: 'medium' }}</dd>
+                </div>
+                <div>
+                  <dt>Updated By</dt>
+                  <dd>{{ service.updated_by }}</dd>
+                </div>
+                <div>
+                  <dt>Updated Time</dt>
+                  <dd>{{ service.updated_at | date: 'medium' }}</dd>
+                </div>
+              </dl>
+            </section>
+          }
+
+          <div class="form-actions">
+            <button
+              class="secondary-button"
+              type="button"
+              [disabled]="saving()"
+              (click)="closeModal()"
+            >
+              Cancel
+            </button>
+            <button class="primary-button" type="submit" [disabled]="saving() || detailLoading()">
+              {{ saving() ? 'Saving…' : mode === 'create' ? 'Create service' : 'Save changes' }}
+            </button>
+          </div>
+        </form>
+      }
+    </section>
+  </div>
+}
+
+@if (deleteCandidate(); as service) {
+  <div class="modal-backdrop">
+    <section
+      #dialog
+      class="modal"
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="delete-service-title"
+      tabindex="-1"
+    >
+      <div class="modal-heading">
+        <div>
+          <p>Confirm soft deletion</p>
+          <h2 id="delete-service-title">Delete {{ service.service_name }}?</h2>
+        </div>
+      </div>
+      <p>
+        This removes <strong>{{ service.service_name }}</strong> from the active configuration list.
+        The record is retained as a soft-deleted audit record.
+      </p>
+      @if (deleteError()) {
+        <div class="dialog-error" role="alert">{{ deleteError() }}</div>
+      }
+      @if (deleteConflict()) {
+        <div class="conflict-actions">
+          <p>Reload the current version and review it before trying to delete again.</p>
+          <button
+            class="secondary-button"
+            type="button"
+            [disabled]="detailLoading()"
+            (click)="reloadDeleteCandidate()"
+          >
+            {{ detailLoading() ? 'Reloading…' : 'Reload current record' }}
+          </button>
+        </div>
+      }
+      <div class="form-actions">
+        <button
+          class="secondary-button"
+          type="button"
+          data-autofocus
+          [disabled]="saving()"
+          (click)="closeDelete()"
+        >
+          Cancel
+        </button>
+        <button
+          class="danger-button"
+          type="button"
+          [disabled]="saving() || detailLoading()"
+          (click)="deleteService()"
+        >
+          {{ saving() ? 'Deleting…' : 'Delete service' }}
+        </button>
+      </div>
+    </section>
+  </div>
+}

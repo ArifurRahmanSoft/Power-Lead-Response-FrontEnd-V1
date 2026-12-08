@@ -76,7 +76,10 @@
               <dl class="task-meta">
                 <div>
                   <dt>Due</dt>
-                  <dd>{{ task.due_at | date: 'medium' }}</dd>
+                  <dd>
+                    {{ formatTaskDue(task) }}
+                    <small class="task-help">{{ taskDisplayZoneLabel(task) }}</small>
+                  </dd>
                 </div>
                 <div>
                   <dt>Assignee</dt>
@@ -181,11 +184,48 @@
           <label>
             Due date and time
             <input type="datetime-local" formControlName="dueAt" />
-            <small class="task-help">{{ timezone }}</small>
+            <small class="task-help">
+              Times shown in {{ workspaceTimezone.timezone() || 'an unconfigured clinic timezone' }}
+            </small>
             @if (fieldError('due_at'); as error) {
               <small class="field-error">{{ error }}</small>
             }
           </label>
+          @if (!workspaceTimezone.configured()) {
+            <p class="full task-contact-notice">
+              New scheduling is blocked until the clinic timezone is configured.
+              @if (canManageTimezone()) {
+                <a routerLink="/settings/date-time">Open Date &amp; Time settings</a>.
+              } @else {
+                Contact the workspace administrator.
+              }
+            </p>
+          }
+          @if (timezoneReviewRequired()) {
+            <div class="full lead-alert" role="alert">
+              The clinic timezone changed. The entered wall-clock time was not reinterpreted. Review
+              it in {{ workspaceTimezone.timezone() || 'the new setting' }}.
+              <button class="secondary-button" type="button" (click)="confirmTimezoneReview()">
+                I reviewed the time
+              </button>
+            </div>
+          }
+          @if (dueOccurrences().length) {
+            <fieldset class="full completion-choice">
+              <legend>Choose the daylight-saving occurrence</legend>
+              @for (occurrence of dueOccurrences(); track occurrence.offset) {
+                <label>
+                  <input
+                    type="radio"
+                    name="task-due-offset"
+                    [checked]="selectedDueOffset() === occurrence.offset"
+                    (change)="chooseDueOffset(occurrence.offset)"
+                  />
+                  {{ occurrence.label }}
+                </label>
+              }
+            </fieldset>
+          }
           @if (editorTask()) {
             <label>
               Status
@@ -321,7 +361,7 @@
               <label>
                 Occurred at
                 <input type="datetime-local" formControlName="occurredAt" />
-                <small class="task-help">{{ timezone }}</small>
+                <small class="task-help">{{ activityTimezone }}</small>
                 @if (fieldError('occurred_at'); as error) {
                   <small class="field-error">{{ error }}</small>
                 }

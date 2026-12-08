@@ -60,10 +60,13 @@ export const workspaceGuard: CanActivateFn = (_route, state) =>
 export const permissionGuard: CanActivateFn = (route) =>
   afterInitialization((authService, router) => {
     const required = (route.data['requiredPermissions'] ?? []) as PermissionKey[];
-    const allowed =
+    const requiredAny = (route.data['requiredAnyPermissions'] ?? []) as PermissionKey[];
+    const baseAllowed =
       route.data['permissionMatch'] === 'any'
         ? authService.hasAnyPermission(required)
         : authService.hasEveryPermission(required);
+    const allowed =
+      baseAllowed && (!requiredAny.length || authService.hasAnyPermission(requiredAny));
     return allowed ? true : router.createUrlTree(['/access-denied']);
   });
 

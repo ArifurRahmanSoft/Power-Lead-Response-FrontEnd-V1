@@ -51,6 +51,7 @@ describe('WorkspaceShellComponent mobile navigation', () => {
         provideRouter([
           { path: 'overview', component: EmptyRouteComponent },
           { path: 'leads', component: EmptyRouteComponent },
+          { path: 'leads/all', component: EmptyRouteComponent },
           { path: 'workflows', component: EmptyRouteComponent },
           { path: 'audits', component: EmptyRouteComponent },
           { path: 'templates', component: EmptyRouteComponent },
@@ -78,6 +79,35 @@ describe('WorkspaceShellComponent mobile navigation', () => {
   it('locks document scrolling only while the authenticated shell is active', () => {
     expect(document.body.classList.contains('workspace-shell-active')).toBe(true);
     expect(getElement('.workspace-content')).toBeTruthy();
+  });
+
+  it('shows Add Lead while keeping the existing Lead list route and active state', async () => {
+    const leadLink = Array.from(fixture.nativeElement.querySelectorAll('nav a')).find(
+      (link) => (link as HTMLAnchorElement).getAttribute('href') === '/leads',
+    ) as HTMLAnchorElement | undefined;
+
+    expect(leadLink?.querySelector('span:last-child')?.textContent?.trim()).toBe('Add Lead');
+    expect(leadLink?.getAttribute('href')).toBe('/leads');
+
+    await router.navigateByUrl('/leads');
+    fixture.detectChanges();
+    expect(leadLink?.classList).toContain('active');
+  });
+
+  it('shows one independent All Leads menu link without activating Add Lead', async () => {
+    const links = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLAnchorElement>('nav a'),
+    );
+    const leadLink = links.find((link) => link.getAttribute('href') === '/leads');
+    const allLeadLinks = links.filter((link) => link.getAttribute('href') === '/leads/all');
+
+    expect(allLeadLinks).toHaveLength(1);
+    expect(allLeadLinks[0].querySelector('span:last-child')?.textContent?.trim()).toBe('All Leads');
+
+    await router.navigateByUrl('/leads/all');
+    fixture.detectChanges();
+    expect(allLeadLinks[0].classList).toContain('active');
+    expect(leadLink?.classList).not.toContain('active');
   });
 
   it('opens as a modal drawer and locks background scrolling', () => {

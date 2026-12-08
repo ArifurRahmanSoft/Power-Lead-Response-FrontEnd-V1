@@ -1,0 +1,1015 @@
+@if (loadingOptions()) {
+  <div class="lead-state" role="status">
+    Checking clinic intake availability and loading options&hellip;
+  </div>
+} @else if (optionsError()) {
+  <div class="lead-state error" role="alert">
+    <strong>Clinic intake is unavailable.</strong>
+    <p>{{ optionsError() }}</p>
+    <button class="secondary-button" type="button" (click)="loadContext()">Try again</button>
+    <button class="secondary-button" type="button" (click)="cancelled.emit()">Back to leads</button>
+  </div>
+} @else if (options()) {
+  @if (message()) {
+    <div class="lead-alert" role="alert">
+      <span>{{ message() }}</span>
+      @if (stale()) {
+        <span>Your entries are preserved. Load the latest version to review before retrying.</span>
+        <button
+          class="secondary-button"
+          type="button"
+          [disabled]="reviewingConflict()"
+          (click)="reviewConflict()"
+        >
+          {{ reviewingConflict() ? 'Loading latest&hellip;' : 'Load latest for review' }}
+        </button>
+      }
+    </div>
+  }
+  @if (conflictReview()) {
+    <p class="lead-notice" role="status">{{ conflictReview() }}</p>
+  }
+  @if (duplicateLead(); as duplicate) {
+    <p class="lead-notice">
+      @if (canViewLeads()) {
+        <a [routerLink]="['/leads', duplicate.id]"
+          >Open existing lead {{ duplicate.tracking_id }}</a
+        >
+      } @else {
+        Existing Lead {{ duplicate.tracking_id }}
+      }
+      before deciding whether to make another submission.
+    </p>
+  }
+  @if (createSuccess(); as success) {
+    <section class="clinic-create-success" role="status" aria-labelledby="clinic-success-title">
+      <h2 id="clinic-success-title">
+        {{ success.idempotentReplay ? 'Submission recovered' : 'Clinic Lead created' }}
+      </h2>
+      <p>
+        {{ success.message }}
+        @if (success.idempotentReplay) {
+          The retry returned the original successful result; it did not create a second Lead.
+        }
+      </p>
+      <dl>
+        <div>
+          <dt>Tracking ID</dt>
+          <dd>{{ success.lead.tracking_id }}</dd>
+        </div>
+        <div>
+          <dt>Immediate action</dt>
+          <dd>
+            {{
+              success.action.type === 'follow_up'
+                ? 'Follow-up created'
+                : success.action.type === 'appointment'
+                  ? 'Appointment recorded'
+                  : 'No immediate action'
+            }}
+          </dd>
+        </div>
+        @if (success.action.due_at || success.action.scheduled_at; as actionTime) {
+          <div>
+            <dt>Action time</dt>
+            <dd>{{ formatActionTime(actionTime) }}</dd>
+          </div>
+        }
+        @if (success.action.assignee; as assignee) {
+          <div>
+            <dt>Assigned staff</dt>
+            <dd>{{ assignee.label }}</dd>
+          </div>
+        }
+        @if (success.action.service; as service) {
+          <div>
+            <dt>Service</dt>
+            <dd>{{ service.label }}</dd>
+          </div>
+        }
+      </dl>
+      <div class="lead-form-actions">
+        <button class="primary-button" type="button" (click)="resetAfterSuccess()">
+          Create another Lead
+        </button>
+        @if (canViewLeads()) {
+          <a class="secondary-button" [routerLink]="['/leads', success.lead.id]">Open saved Lead</a>
+        }
+        <button class="secondary-button" type="button" (click)="requestCancel()">
+          Back to Leads
+        </button>
+      </div>
+    </section>
+  } @else if (savedRecordId(); as savedId) {
+    @if (canViewLeads()) {
+      <p class="lead-notice"><a [routerLink]="['/leads', savedId]">Open the saved lead</a></p>
+    }
+  }
+  @if (uncertainSubmission()) {
+    <div class="lead-alert" role="alert">
+      <strong>Submission outcome unresolved.</strong>
+      <span>The form is locked to preserve the exact request.</span>
+      <button
+        class="primary-button"
+        type="button"
+        [disabled]="saving()"
+        (click)="retrySameSubmission()"
+      >
+        {{ saving() ? 'Retrying&hellip;' : 'Retry same submission' }}
+      </button>
+    </div>
+  }
+  @if (missingRequiredOptions().length) {
+    <div class="lead-alert" role="alert">
+      Required clinic configuration is missing: {{ missingRequiredOptions().join(', ') }}. Ask a
+      workspace administrator to configure these options, then retry.
+    </div>
+  }
+
+  <form class="lead-form clinic-lead-form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+    @if (canUseClinicVoice()) {
+      <app-lead-voice-input
+        mode="clinic"
+        [clinicOptions]="options()"
+        [clinicAssignees]="assignees()"
+        [canAssignClinicOwner]="canAssign()"
+        (clinicExtractionStarted)="captureClinicVoiceBaseline()"
+        (applyClinicDraft)="requestClinicVoiceApply($event)"
+      />
+
+      @if (clinicVoiceConflicts().length) {
+        <section class="voice-apply-confirmation" aria-labelledby="clinic-voice-confirm-title">
+          <div class="voice-confirmation-heading">
+            <span class="voice-confirmation-icon" aria-hidden="true">!</span>
+            <span>
+              <h2 id="clinic-voice-confirm-title">Confirm voice overwrites</h2>
+              <p>
+                These fields contain newer or different values. Nothing will change until you choose
+                an action.
+              </p>
+            </span>
+          </div>
+          <div class="voice-differences">
+            @for (conflict of clinicVoiceConflicts(); track conflict.field) {
+              <div>
+                <strong>{{ conflict.label }}</strong>
+                <span>Current: {{ conflict.current }}</span>
+                <span>Voice: {{ conflict.proposed }}</span>
+                <small class="voice-sync-conflict">{{ conflict.note }}</small>
+              </div>
+            }
+          </div>
+          <div class="voice-confirmation-actions">
+            <button class="secondary-button" type="button" (click)="cancelClinicVoiceApply()">
+              Cancel
+            </button>
+            <button
+              class="secondary-button"
+              type="button"
+              (click)="applyNonConflictingClinicVoiceFields()"
+            >
+              Apply non-conflicting only
+            </button>
+            <button class="primary-button" type="button" (click)="confirmClinicVoiceOverwrite()">
+              Overwrite and apply
+            </button>
+          </div>
+        </section>
+      }
+      @if (clinicVoiceNotice()) {
+        <p class="voice-notice" role="status">{{ clinicVoiceNotice() }}</p>
+      }
+    }
+
+    <fieldset class="lead-form-card">
+      <legend class="visually-hidden">Patient Contact</legend>
+      <div class="lead-section-header">
+        <span class="clinic-section-marker" aria-hidden="true">1</span>
+        <span class="lead-section-heading">
+          <h2>Patient Contact</h2>
+          <p>Legal identity, contact preferences and explicit communication consent.</p>
+        </span>
+      </div>
+      <div class="lead-section-body">
+        <div class="lead-form-grid">
+          <label>
+            <span
+              >First name <span class="required-indicator" aria-hidden="true">*</span></span
+            >
+            <input
+              formControlName="first_name"
+              maxlength="120"
+              autocomplete="given-name"
+              required
+            />
+            @if (fieldError('first_name')) {
+              <small class="field-error">{{ fieldError('first_name') }}</small>
+            }
+          </label>
+          <label>
+            <span
+              >Last name <span class="required-indicator" aria-hidden="true">*</span></span
+            >
+            <input
+              formControlName="last_name"
+              maxlength="120"
+              autocomplete="family-name"
+              required
+            />
+            @if (fieldError('last_name')) {
+              <small class="field-error">{{ fieldError('last_name') }}</small>
+            }
+          </label>
+          <label>
+            <span>Mobile phone <span class="required-indicator" aria-hidden="true">*</span></span>
+            <input type="tel" formControlName="phone" maxlength="80" autocomplete="tel" required />
+            @if (fieldError('phone')) {
+              <small class="field-error">{{ fieldError('phone') }}</small>
+            }
+          </label>
+          <label>
+            WhatsApp number
+            <input
+              type="tel"
+              formControlName="whatsapp_number"
+              maxlength="32"
+              autocomplete="tel"
+              placeholder="+14155552671"
+              aria-describedby="clinic-whatsapp-help"
+            />
+            <small id="clinic-whatsapp-help"
+              >Optional. Use a full international number beginning with +.</small
+            >
+            @if (fieldError('whatsapp_number')) {
+              <small class="field-error">{{ fieldError('whatsapp_number') }}</small>
+            }
+          </label>
+          <label>
+            Email
+            @if (form.controls.contact_method.value === 'email') {
+              <span class="required-indicator" aria-hidden="true">*</span>
+            }
+            <input type="email" formControlName="email" autocomplete="email" />
+            @if (fieldError('email')) {
+              <small class="field-error">{{ fieldError('email') }}</small>
+            }
+          </label>
+          <label>
+            <span>Date of birth <span class="required-indicator" aria-hidden="true">*</span></span>
+            <input type="date" formControlName="date_of_birth" [max]="maxDate" required />
+            @if (fieldError('date_of_birth')) {
+              <small class="field-error">{{ fieldError('date_of_birth') }}</small>
+            }
+          </label>
+          <fieldset class="clinic-radio-group full">
+            <legend>
+              Preferred contact method <span class="required-indicator" aria-hidden="true">*</span>
+            </legend>
+            <label
+              ><input type="radio" formControlName="contact_method" value="phone_call" /> Phone
+              call</label
+            >
+            <label
+              ><input type="radio" formControlName="contact_method" value="text_message" /> Text
+              message</label
+            >
+            <label
+              ><input type="radio" formControlName="contact_method" value="email" /> Email</label
+            >
+          </fieldset>
+          <label>
+            Best contact time
+            <select formControlName="best_contact_time_id">
+              <option [ngValue]="null">Not selected</option>
+              @for (option of lookupOptions('best_contact_time'); track option.id) {
+                <option
+                  [ngValue]="option.id"
+                  [disabled]="
+                    option.historical && form.controls.best_contact_time_id.value !== option.id
+                  "
+                >
+                  {{ option.label }}
+                </option>
+              }
+            </select>
+          </label>
+          <label>
+            Preferred language
+            <select formControlName="preferred_language_id">
+              <option [ngValue]="null">Not selected</option>
+              @for (option of lookupOptions('preferred_language'); track option.id) {
+                <option
+                  [ngValue]="option.id"
+                  [disabled]="
+                    option.historical && form.controls.preferred_language_id.value !== option.id
+                  "
+                >
+                  {{ option.label }}
+                </option>
+              }
+            </select>
+          </label>
+          <div class="clinic-consent-group full" role="group" aria-label="Communication consent">
+            <label class="clinic-check"
+              ><input type="checkbox" formControlName="okay_voicemail" /> Voicemail
+              permission</label
+            >
+            <label class="clinic-check"
+              ><input type="checkbox" formControlName="okay_sms" /> Care-related SMS consent</label
+            >
+            <small>Consent starts unchecked and is never inferred.</small>
+          </div>
+        </div>
+      </div>
+    </fieldset>
+
+    <fieldset class="lead-form-card">
+      <legend class="visually-hidden">Inquiry and Routing</legend>
+      <div class="lead-section-header">
+        <span class="clinic-section-marker" aria-hidden="true">2</span>
+        <span class="lead-section-heading">
+          <h2>Inquiry &amp; Routing</h2>
+          <p>Capture where the inquiry came from, its intake status and responsible owner.</p>
+        </span>
+      </div>
+      <div class="lead-section-body">
+        <div class="lead-form-grid">
+          <label>
+            <span>Lead source <span class="required-indicator" aria-hidden="true">*</span></span>
+            <select formControlName="lead_source_id" required>
+              <option [ngValue]="null">Select source</option>
+              @for (option of lookupOptions('lead_source'); track option.id) {
+                <option
+                  [ngValue]="option.id"
+                  [disabled]="option.historical && form.controls.lead_source_id.value !== option.id"
+                >
+                  {{ option.label }}
+                </option>
+              }
+            </select>
+            @if (fieldError('lead_source_id')) {
+              <small class="field-error">{{ fieldError('lead_source_id') }}</small>
+            }
+          </label>
+          <label>
+            <span>Received on <span class="required-indicator" aria-hidden="true">*</span></span>
+            <input type="datetime-local" formControlName="received_at" required />
+            <small>{{ timezoneLabel }}; submitted with timezone information.</small>
+            @if (fieldError('received_at')) {
+              <small class="field-error">{{ fieldError('received_at') }}</small>
+            }
+          </label>
+          <label>
+            <span
+              >Service interest <span class="required-indicator" aria-hidden="true">*</span></span
+            >
+            <select formControlName="service_interest_id" required>
+              <option [ngValue]="null">Select service</option>
+              @for (option of serviceOptions(); track option.id) {
+                <option
+                  [ngValue]="option.id"
+                  [disabled]="
+                    option.historical && form.controls.service_interest_id.value !== option.id
+                  "
+                >
+                  {{ option.label }}
+                </option>
+              }
+            </select>
+            @if (!serviceOptions().length) {
+              <small class="field-error"
+                >No services are configured. Configure an active service before creating clinic
+                intake.</small
+              >
+            }
+            @if (fieldError('service_interest_id')) {
+              <small class="field-error">{{ fieldError('service_interest_id') }}</small>
+            }
+          </label>
+          <label>
+            <span
+              >Primary concern <span class="required-indicator" aria-hidden="true">*</span></span
+            >
+            <select formControlName="primary_concern_id" required>
+              <option [ngValue]="null">Select concern</option>
+              @for (option of lookupOptions('primary_concern'); track option.id) {
+                <option
+                  [ngValue]="option.id"
+                  [disabled]="
+                    option.historical && form.controls.primary_concern_id.value !== option.id
+                  "
+                >
+                  {{ option.label }}
+                </option>
+              }
+            </select>
+            @if (fieldError('primary_concern_id')) {
+              <small class="field-error">{{ fieldError('primary_concern_id') }}</small>
+            }
+          </label>
+          <label>
+            <span
+              >Initial intake status
+              <span class="required-indicator" aria-hidden="true">*</span></span
+            >
+            <select formControlName="initial_lead_status_id" required>
+              <option [ngValue]="null">Select intake status</option>
+              @for (option of lookupOptions('initial_lead_status'); track option.id) {
+                <option
+                  [ngValue]="option.id"
+                  [disabled]="
+                    option.historical && form.controls.initial_lead_status_id.value !== option.id
+                  "
+                >
+                  {{ option.label }}
+                </option>
+              }
+            </select>
+            <small>This is separate from the CRM lifecycle status.</small>
+            @if (fieldError('initial_lead_status_id')) {
+              <small class="field-error">{{ fieldError('initial_lead_status_id') }}</small>
+            }
+          </label>
+          @if (canAssign()) {
+            <label>
+              <span
+                >Assigned owner <span class="required-indicator" aria-hidden="true">*</span></span
+              >
+              <select formControlName="assigned_owner_id" required>
+                <option value="">Select owner</option>
+                @for (assignee of assignees(); track assignee.id) {
+                  <option [value]="assignee.id">{{ assignee.label }}</option>
+                }
+                @if (clinicLead(); as current) {
+                  @if (!hasAssignee(current.assigned_owner_id)) {
+                    <option [value]="current.assigned_owner_id">
+                      Current owner ({{ current.assigned_owner_id }})
+                    </option>
+                  }
+                }
+              </select>
+              @if (loadingAssignees()) {
+                <small>Loading eligible assignees&hellip;</small>
+              }
+              @if (assigneeError()) {
+                <small class="field-error">{{ assigneeError() }}</small>
+                <button class="text-button" type="button" (click)="loadAssignees()">
+                  Retry owners
+                </button>
+              } @else if (!loadingAssignees() && !assignees().length) {
+                <small class="field-error">
+                  {{
+                    editing()
+                      ? 'No reassignment choices are available; the current owner is preserved.'
+                      : 'No eligible workspace owners are available.'
+                  }}
+                </small>
+              }
+              @if (fieldError('assigned_owner_id')) {
+                <small class="field-error">{{ fieldError('assigned_owner_id') }}</small>
+              }
+            </label>
+          } @else if (clinicLead(); as current) {
+            <label
+              >Assigned owner<input [value]="ownerLabel(current.assigned_owner_id)" readonly
+            /></label>
+          }
+          <label class="full">
+            What is the patient hoping for?
+            <textarea formControlName="inquiry_summary" maxlength="10000" rows="4"></textarea>
+            @if (fieldError('inquiry_summary')) {
+              <small class="field-error">{{ fieldError('inquiry_summary') }}</small>
+            }
+          </label>
+          @if (assignmentChanged()) {
+            <div class="clinic-assignment-confirm full">
+              <label>
+                <span
+                  >Assignment reason
+                  <span class="required-indicator" aria-hidden="true">*</span></span
+                >
+                <textarea formControlName="assignment_reason" maxlength="1000" rows="2"></textarea>
+                @if (fieldError('assignment_reason')) {
+                  <small class="field-error">{{ fieldError('assignment_reason') }}</small>
+                }
+              </label>
+              <label>
+                <span
+                  >Pending tasks <span class="required-indicator" aria-hidden="true">*</span></span
+                >
+                <select formControlName="pending_task_disposition">
+                  <option value="transfer">Transfer to new owner</option>
+                  <option value="retain">Keep with current owner</option>
+                  <option value="cancel">Cancel pending tasks</option>
+                </select>
+              </label>
+            </div>
+          }
+        </div>
+
+        @if (isReferralSource()) {
+          <div class="clinic-subsection" aria-labelledby="referral-heading">
+            <h3 id="referral-heading">Referral information</h3>
+            <div class="lead-form-grid">
+              <label>
+                <span
+                  >Referrer name <span class="required-indicator" aria-hidden="true">*</span></span
+                >
+                <input formControlName="referrer_name" maxlength="200" />
+                @if (fieldError('referrer_name')) {
+                  <small class="field-error">{{ fieldError('referrer_name') }}</small>
+                }
+              </label>
+              <label
+                >Referrer role<select formControlName="referrer_role_id">
+                  <option [ngValue]="null">Not selected</option>
+                  @for (option of lookupOptions('referrer_role'); track option.id) {
+                    <option
+                      [ngValue]="option.id"
+                      [disabled]="
+                        option.historical && form.controls.referrer_role_id.value !== option.id
+                      "
+                    >
+                      {{ option.label }}
+                    </option>
+                  }
+                </select></label
+              >
+              <label
+                >Referrer organization<input
+                  formControlName="referrer_organization"
+                  maxlength="200"
+              /></label>
+              <label
+                >Referrer phone<input type="tel" formControlName="referrer_phone" maxlength="80"
+              /></label>
+              <label class="clinic-check full"
+                ><input type="checkbox" formControlName="patient_referral_consent" /> Patient
+                consented to referral contact</label
+              >
+            </div>
+          </div>
+        }
+      </div>
+    </fieldset>
+
+    <fieldset class="lead-form-card">
+      <legend class="visually-hidden">Preparation Snapshot</legend>
+      <div class="lead-section-header">
+        <span class="clinic-section-marker" aria-hidden="true">3</span>
+        <span class="lead-section-heading"
+          ><h2>Preparation Snapshot</h2>
+          <p>Record reported preparation context without inferring eligibility.</p></span
+        >
+      </div>
+      <div class="lead-section-body">
+        <div class="lead-form-grid clinic-select-grid">
+          <label
+            >Diagnosis status<select formControlName="diagnosis_status_id">
+              <option [ngValue]="null">Not selected</option>
+              @for (option of lookupOptions('diagnosis_status'); track option.id) {
+                <option
+                  [ngValue]="option.id"
+                  [disabled]="
+                    option.historical && form.controls.diagnosis_status_id.value !== option.id
+                  "
+                >
+                  {{ option.label }}
+                </option>
+              }
+            </select></label
+          >
+          <label
+            >Current mental health provider<select formControlName="current_provider_status_id">
+              <option [ngValue]="null">Not selected</option>
+              @for (option of lookupOptions('current_provider_status'); track option.id) {
+                <option
+                  [ngValue]="option.id"
+                  [disabled]="
+                    option.historical &&
+                    form.controls.current_provider_status_id.value !== option.id
+                  "
+                >
+                  {{ option.label }}
+                </option>
+              }
+            </select></label
+          >
+          <label
+            >Prior medication trials<select formControlName="medication_trial_status_id">
+              <option [ngValue]="null">Not selected</option>
+              @for (option of lookupOptions('medication_trial_status'); track option.id) {
+                <option
+                  [ngValue]="option.id"
+                  [disabled]="
+                    option.historical &&
+                    form.controls.medication_trial_status_id.value !== option.id
+                  "
+                >
+                  {{ option.label }}
+                </option>
+              }
+            </select></label
+          >
+          <label
+            >Prior psychotherapy<select formControlName="psychotherapy_status_id">
+              <option [ngValue]="null">Not selected</option>
+              @for (option of lookupOptions('psychotherapy_status'); track option.id) {
+                <option
+                  [ngValue]="option.id"
+                  [disabled]="
+                    option.historical && form.controls.psychotherapy_status_id.value !== option.id
+                  "
+                >
+                  {{ option.label }}
+                </option>
+              }
+            </select></label
+          >
+          <label
+            >Previous TMS<select formControlName="previous_tms_id">
+              <option [ngValue]="null">Not selected</option>
+              @for (option of lookupOptions('previous_tms'); track option.id) {
+                <option
+                  [ngValue]="option.id"
+                  [disabled]="
+                    option.historical && form.controls.previous_tms_id.value !== option.id
+                  "
+                >
+                  {{ option.label }}
+                </option>
+              }
+            </select></label
+          >
+          <label
+            >Insurance status<select formControlName="insurance_status_id">
+              <option [ngValue]="null">Not selected</option>
+              @for (option of lookupOptions('insurance_status'); track option.id) {
+                <option
+                  [ngValue]="option.id"
+                  [disabled]="
+                    option.historical && form.controls.insurance_status_id.value !== option.id
+                  "
+                >
+                  {{ option.label }}
+                </option>
+              }
+            </select></label
+          >
+        </div>
+      </div>
+    </fieldset>
+
+    <details #clinicalReviewFlags class="lead-form-card clinic-review-flags">
+      <summary>
+        <span class="clinic-section-marker" aria-hidden="true">4</span>
+        <span
+          ><strong>Clinical Review Flags</strong
+          ><small
+            >Collapsed initially. Expand to record reported flags and handoff context.</small
+          ></span
+        >
+      </summary>
+      <div class="lead-section-body">
+        <div class="lead-form-grid">
+          <label
+            >Metal or implanted device concern<select formControlName="implant_flag_id">
+              <option [ngValue]="null">Not selected</option>
+              @for (option of lookupOptions('implant_flag'); track option.id) {
+                <option
+                  [ngValue]="option.id"
+                  [disabled]="
+                    option.historical && form.controls.implant_flag_id.value !== option.id
+                  "
+                >
+                  {{ option.label }}
+                </option>
+              }
+            </select></label
+          >
+          <label
+            >Seizure / neurological history<select formControlName="neurological_flag_id">
+              <option [ngValue]="null">Not selected</option>
+              @for (option of lookupOptions('neurological_flag'); track option.id) {
+                <option
+                  [ngValue]="option.id"
+                  [disabled]="
+                    option.historical && form.controls.neurological_flag_id.value !== option.id
+                  "
+                >
+                  {{ option.label }}
+                </option>
+              }
+            </select></label
+          >
+          <label class="full"
+            >Clinical handoff note<textarea
+              formControlName="clinical_handoff_note"
+              maxlength="10000"
+              rows="4"
+            ></textarea>
+            @if (fieldError('clinical_handoff_note')) {
+              <small class="field-error">{{ fieldError('clinical_handoff_note') }}</small>
+            }
+          </label>
+        </div>
+      </div>
+    </details>
+
+    <fieldset class="lead-form-card">
+      <legend class="visually-hidden">Next Steps and Internal Notes</legend>
+      <div class="lead-section-header">
+        <span class="clinic-section-marker" aria-hidden="true">5</span>
+        <span class="lead-section-heading"
+          ><h2>Next Steps &amp; Internal Notes</h2>
+          <p>Optionally create one immediate action as part of this new Lead submission.</p></span
+        >
+      </div>
+      <div class="lead-section-body">
+        <div class="lead-form-grid">
+          @if (!editing()) {
+            <label class="full">
+              Immediate action
+              <select formControlName="immediate_action_type">
+                <option value="none">No immediate action</option>
+                <option
+                  value="follow_up"
+                  [disabled]="!canCreateAction() || !workspaceTimezone.configured()"
+                >
+                  Create Follow-up
+                </option>
+                <option
+                  value="appointment"
+                  [disabled]="!canCreateAction() || !workspaceTimezone.configured()"
+                >
+                  Record Appointment
+                </option>
+              </select>
+              @if (!canCreateAction()) {
+                <small
+                  >Immediate actions are unavailable because leads.update permission is
+                  required.</small
+                >
+              } @else if (!workspaceTimezone.configured()) {
+                <small>
+                  Scheduling is blocked until the clinic timezone is configured.
+                  @if (canManageTimezone()) {
+                    <a routerLink="/settings/date-time">Open Date &amp; Time settings</a>.
+                  } @else {
+                    Contact the workspace administrator.
+                  }
+                </small>
+              } @else {
+                <small
+                  >Creating an action records a task or appointment; it does not contact the patient
+                  or send a reminder.</small
+                >
+              }
+            </label>
+
+            @if (form.controls.immediate_action_type.value === 'follow_up') {
+              <label>
+                <span
+                  >Follow-up date <span class="required-indicator" aria-hidden="true">*</span></span
+                >
+                <input type="date" formControlName="follow_up_date" required />
+                <small>Times shown in {{ workspaceTimezone.timezone() }}</small>
+                @if (fieldError('follow_up_date')) {
+                  <small class="field-error">{{ fieldError('follow_up_date') }}</small>
+                }
+              </label>
+              <label>
+                <span
+                  >Follow-up time <span class="required-indicator" aria-hidden="true">*</span></span
+                >
+                <input type="time" formControlName="follow_up_time" required />
+                <small>Times shown in {{ workspaceTimezone.timezone() }}</small>
+                @if (fieldError('follow_up_time')) {
+                  <small class="field-error">{{ fieldError('follow_up_time') }}</small>
+                }
+              </label>
+              <label>
+                <span
+                  >Assigned staff <span class="required-indicator" aria-hidden="true">*</span></span
+                >
+                <select formControlName="follow_up_assigned_user_id" required>
+                  <option value="">Select staff</option>
+                  @for (assignee of assignees(); track assignee.id) {
+                    <option [value]="assignee.id">{{ assignee.label }}</option>
+                  }
+                </select>
+                @if (fieldError('follow_up_assigned_user_id')) {
+                  <small class="field-error">{{ fieldError('follow_up_assigned_user_id') }}</small>
+                }
+              </label>
+              <label>
+                <span
+                  >Contact method <span class="required-indicator" aria-hidden="true">*</span></span
+                >
+                <select formControlName="follow_up_contact_method" required>
+                  <option value="phone_call">Phone call</option>
+                  <option value="text_message">Text message</option>
+                  <option value="email">Email</option>
+                </select>
+              </label>
+              <label>
+                <span>Purpose <span class="required-indicator" aria-hidden="true">*</span></span>
+                <input formControlName="follow_up_purpose" maxlength="200" required />
+                @if (fieldError('follow_up_purpose')) {
+                  <small class="field-error">{{ fieldError('follow_up_purpose') }}</small>
+                }
+              </label>
+              <label>
+                <span>Priority <span class="required-indicator" aria-hidden="true">*</span></span>
+                <select formControlName="follow_up_priority" required>
+                  <option value="low">Low</option>
+                  <option value="normal">Normal</option>
+                  <option value="high">High</option>
+                  <option value="urgent">Urgent</option>
+                </select>
+              </label>
+              <label class="full"
+                >Remarks<textarea
+                  formControlName="follow_up_remarks"
+                  maxlength="10000"
+                  rows="3"
+                ></textarea>
+                @if (fieldError('follow_up_remarks')) {
+                  <small class="field-error">{{ fieldError('follow_up_remarks') }}</small>
+                }
+              </label>
+            } @else if (form.controls.immediate_action_type.value === 'appointment') {
+              <label>
+                <span
+                  >Appointment date
+                  <span class="required-indicator" aria-hidden="true">*</span></span
+                >
+                <input type="date" formControlName="appointment_date" required />
+                <small>Times shown in {{ workspaceTimezone.timezone() }}</small>
+                @if (fieldError('appointment_date')) {
+                  <small class="field-error">{{ fieldError('appointment_date') }}</small>
+                }
+              </label>
+              <label>
+                <span
+                  >Appointment time
+                  <span class="required-indicator" aria-hidden="true">*</span></span
+                >
+                <input type="time" formControlName="appointment_time" required />
+                <small>Times shown in {{ workspaceTimezone.timezone() }}</small>
+                @if (fieldError('appointment_time')) {
+                  <small class="field-error">{{ fieldError('appointment_time') }}</small>
+                }
+              </label>
+              <label>
+                <span
+                  >Duration (minutes)
+                  <span class="required-indicator" aria-hidden="true">*</span></span
+                >
+                <input
+                  type="number"
+                  min="5"
+                  max="1440"
+                  step="5"
+                  formControlName="appointment_duration_minutes"
+                  required
+                />
+                <small>No service duration is assumed.</small>
+                @if (fieldError('appointment_duration_minutes')) {
+                  <small class="field-error">{{ fieldError('appointment_duration_minutes') }}</small>
+                }
+              </label>
+              <label>
+                <span>Service <span class="required-indicator" aria-hidden="true">*</span></span>
+                <select formControlName="appointment_service_id" required>
+                  <option [ngValue]="null">Select service</option>
+                  @for (service of serviceOptions(); track service.id) {
+                    <option [ngValue]="service.id">{{ service.label }}</option>
+                  }
+                </select>
+                @if (fieldError('appointment_service_id')) {
+                  <small class="field-error">{{ fieldError('appointment_service_id') }}</small>
+                }
+              </label>
+              <label>
+                <span
+                  >Responsible staff
+                  <span class="required-indicator" aria-hidden="true">*</span></span
+                >
+                <select formControlName="appointment_responsible_user_id" required>
+                  <option value="">Select staff</option>
+                  @for (assignee of assignees(); track assignee.id) {
+                    <option [value]="assignee.id">{{ assignee.label }}</option>
+                  }
+                </select>
+                @if (fieldError('appointment_responsible_user_id')) {
+                  <small class="field-error">{{
+                    fieldError('appointment_responsible_user_id')
+                  }}</small>
+                }
+              </label>
+              <label class="full"
+                >Remarks<textarea
+                  formControlName="appointment_remarks"
+                  maxlength="10000"
+                  rows="3"
+                ></textarea>
+                @if (fieldError('appointment_remarks')) {
+                  <small class="field-error">{{ fieldError('appointment_remarks') }}</small>
+                }
+              </label>
+              @if (appointmentEndPreview(); as endTime) {
+                <p class="full field-help">
+                  Calculated end: {{ endTime }}. The server-derived end time remains authoritative.
+                </p>
+              }
+            }
+            @if (form.controls.immediate_action_type.value !== 'none') {
+              @if (timezoneReviewRequired()) {
+                <div class="full lead-alert" role="alert">
+                  The clinic timezone changed to
+                  {{ workspaceTimezone.timezone() || 'unconfigured' }}. Review the wall-clock date
+                  and time; it has not been reinterpreted automatically.
+                  <button type="button" class="text-button" (click)="confirmTimezoneReview()">
+                    I reviewed the time
+                  </button>
+                </div>
+              }
+              @if (schedulingTimeError()) {
+                <p class="full field-error" role="alert">{{ schedulingTimeError() }}</p>
+              }
+              @if (schedulingOccurrences().length) {
+                <fieldset class="full clinic-radio-group">
+                  <legend>Choose the daylight-saving occurrence</legend>
+                  @for (occurrence of schedulingOccurrences(); track occurrence.offset) {
+                    <label>
+                      <input
+                        type="radio"
+                        name="scheduling-offset"
+                        [value]="occurrence.offset"
+                        [checked]="selectedSchedulingOffset() === occurrence.offset"
+                        (change)="chooseSchedulingOffset(occurrence.offset)"
+                      />
+                      {{ occurrence.label }}
+                    </label>
+                  }
+                </fieldset>
+              }
+            }
+          } @else if (clinicLead(); as current) {
+            <dl class="clinic-historical-routing full">
+              <div>
+                <dt>Urgent safety concern (historical)</dt>
+                <dd>{{ historicalSelectionLabel(current.intake.safety_flag) }}</dd>
+              </div>
+              <div>
+                <dt>Next action (historical)</dt>
+                <dd>{{ historicalSelectionLabel(current.intake.next_action) }}</dd>
+              </div>
+              <div>
+                <dt>Follow-up due (historical)</dt>
+                <dd>{{ current.intake.follow_up_due || 'Not recorded' }}</dd>
+              </div>
+              <div>
+                <dt>Entered by</dt>
+                <dd>{{ enteredByLabel() }}</dd>
+              </div>
+            </dl>
+            <p class="full lead-notice">
+              Historical routing values are read-only and will be preserved. Use the existing Lead
+              Details actions to manage follow-ups or appointments.
+            </p>
+          }
+          <label class="full"
+            >Internal routing note<textarea
+              formControlName="internal_note"
+              maxlength="10000"
+              rows="4"
+            ></textarea>
+            @if (fieldError('internal_note')) {
+              <small class="field-error">{{ fieldError('internal_note') }}</small>
+            }
+          </label>
+        </div>
+      </div>
+    </fieldset>
+
+    <div class="lead-form-actions">
+      <button
+        class="secondary-button"
+        type="button"
+        [disabled]="saving()"
+        (click)="requestCancel()"
+      >
+        Cancel
+      </button>
+      <button
+        class="primary-button"
+        type="submit"
+        [disabled]="saving() || uncertainSubmission() || savedRecordId() || !configurationReady()"
+      >
+        {{ saving() ? 'Saving&hellip;' : editing() ? 'Save Changes' : 'Create Lead' }}
+      </button>
+    </div>
+  </form>
+}

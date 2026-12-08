@@ -1,11 +1,11 @@
 import { DatePipe } from '@angular/common';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { catchError, debounceTime, distinctUntilChanged, map, of, switchMap } from 'rxjs';
+import { catchError, combineLatest, debounceTime, distinctUntilChanged, map, of, startWith, switchMap } from 'rxjs';
 
-import { Customer } from '../../models/customer.models';
+import { PatientListItem, PatientOriginType } from '../../models/customer.models';
 import { CustomersService } from '../../services/customers.service';
 import { leadErrorDetails } from '../../../leads/services/lead-errors';
 import { PERMISSIONS } from '../../../../core/models/auth.models';
@@ -24,7 +24,7 @@ export class CustomerListComponent {
   protected readonly auth = inject(AuthService);
   protected readonly permissions = PERMISSIONS;
 
-  protected readonly items = signal<Customer[]>([]);
+  protected readonly items = signal<PatientListItem[]>([]);
   protected readonly loading = signal(false);
   protected readonly errorMessage = signal('');
   protected readonly permissionDenied = signal(false);
@@ -32,14 +32,19 @@ export class CustomerListComponent {
   protected readonly total = signal(0);
   protected readonly pageSize = 20;
   protected readonly search = new FormControl('', { nonNullable: true });
+  private lastWorkspaceId = '';
   protected readonly pageCount = computed(() =>
     Math.max(1, Math.ceil(this.total() / this.pageSize)),
   );
 
   constructor() {
-    this.route.queryParamMap
+    combineLatest([
+      this.route.queryParamMap,
+      this.customers.mutations$.pipe(startWith(undefined)),
+      toObservable(this.auth.selectedWorkspace),
+    ])
       .pipe(
-        switchMap((params) => {
+        switchMap(([params, , workspace]) => {
           const page = Math.max(1, Number(params.get('page')) || 1);
           const search = params.get('search') || '';
           this.page.set(page);
@@ -47,19 +52,27 @@ export class CustomerListComponent {
           this.loading.set(true);
           this.errorMessage.set('');
           this.permissionDenied.set(false);
-          return this.customers.list(page, this.pageSize, search).pipe(
-            map(({ data }) => ({ data, error: null })),
+          const workspaceId = workspace?.id || '';
+          if (workspaceId !== this.lastWorkspaceId) {
+            this.lastWorkspaceId = workspaceId;
+            this.items.set([]);
+            this.total.set(0);
+          }
+          return this.customers.listPatients(page, this.pageSize, search).pipe(
+            map(({ data }) => ({ data, error: null, workspaceId })),
             catchError((error: unknown) =>
               of({
                 data: null,
-                error: leadErrorDetails(error, 'Unable to load customers.'),
+                error: leadErrorDetails(error, 'Unable to load Patients.'),
+                workspaceId,
               }),
             ),
           );
         }),
         takeUntilDestroyed(this.destroyRef),
       )
-      .subscribe(({ data, error }) => {
+      .subscribe(({ data, error, workspaceId }) => {
+        if (workspaceId !== this.workspaceId()) return;
         this.loading.set(false);
         if (data) {
           this.items.set(data.items);
@@ -98,15 +111,17 @@ export class CustomerListComponent {
     });
   }
 
-  protected isLeadDerived(customer: Customer): boolean {
-    return customer.source_type === 'lead';
+  protected originLabel(type: PatientOriginType): string {
+    const labels: Record<PatientOriginType, string> = {
+      direct: 'Direct entry',
+      lead: 'Lead conversion',
+      mixed: 'Direct entry + Lead conversion',
+      unknown: 'Not recorded',
+    };
+    return labels[type];
   }
 
-  protected isDirect(customer: Customer): boolean {
-    return customer.source_type === 'direct';
-  }
-
-  protected sourceLeadLabel(customer: Customer): string {
-    return customer.source_lead_label?.trim() || '';
+  private workspaceId(): string {
+    return this.auth.selectedWorkspace?.()?.id || '';
   }
 }

@@ -90,6 +90,222 @@
   @if (detailTab() === 'details') {
     <div class="detail-layout">
       <div class="detail-main">
+        <section class="detail-card operational-summary-card" aria-labelledby="operational-title">
+          <div class="operational-detail-heading">
+            <div>
+              <p class="eyebrow">Operational summary</p>
+              <h2 id="operational-title">Current position and next action</h2>
+            </div>
+            @if (current.operational_summary; as summary) {
+              <span class="operational-position position-{{ summary.position_code }}">
+                {{ summary.position_label || 'Not available' }}
+              </span>
+            }
+          </div>
+          @if (current.operational_summary; as summary) {
+            <div class="operational-detail-grid">
+              <section>
+                <h3>Attention</h3>
+                @if (
+                  summary.attention.overdue_follow_up_count === 0 &&
+                  summary.attention.unresolved_past_booking_count === 0
+                ) {
+                  <p>No overdue Follow-ups or unresolved attendance.</p>
+                } @else {
+                  @if (summary.attention.overdue_follow_up_count > 0) {
+                    <p class="operational-attention overdue">
+                      {{ summary.attention.overdue_follow_up_count }} overdue Follow-up{{
+                        summary.attention.overdue_follow_up_count === 1 ? '' : 's'
+                      }}
+                    </p>
+                  }
+                  @if (summary.attention.unresolved_past_booking_count > 0) {
+                    <p class="operational-attention">
+                      {{ summary.attention.unresolved_past_booking_count }} attendance outcome{{
+                        summary.attention.unresolved_past_booking_count === 1 ? '' : 's'
+                      }}
+                      pending
+                    </p>
+                  }
+                }
+              </section>
+              <section>
+                <h3>Recommended action</h3>
+                <strong>{{ summary.recommended_action.label }}</strong>
+                @if (!summary.recommended_action.can_perform) {
+                  <p class="operational-blocked">
+                    {{ operationalActionBlocked(summary.recommended_action) }}
+                  </p>
+                } @else {
+                  <div class="operational-detail-actions">
+                    @switch (summary.recommended_action.code) {
+                      @case ('view_patient') {
+                        @if (
+                          operationalTargetId(summary.recommended_action, 'patient');
+                          as patientId
+                        ) {
+                          @if (
+                            summary.capabilities.can_view_patient &&
+                            auth.hasPermission(permissions.customersView)
+                          ) {
+                            <a
+                              class="secondary-button button-link"
+                              [routerLink]="['/patients', patientId]"
+                            >
+                              View Patient
+                            </a>
+                          }
+                        }
+                      }
+                      @case ('convert_attended_booking') {
+                        @if (
+                          auth.hasPermission(permissions.leadsUpdate) &&
+                            operationalTargetId(summary.recommended_action, 'booking');
+                          as bookingId
+                        ) {
+                          <a
+                            class="secondary-button button-link"
+                            routerLink="/bookings"
+                            [queryParams]="{ booking_id: bookingId }"
+                            >Open booking workflow</a
+                          >
+                        }
+                      }
+                      @case ('record_attendance') {
+                        @if (
+                          auth.hasPermission(permissions.leadsUpdate) &&
+                            operationalTargetId(summary.recommended_action, 'booking');
+                          as bookingId
+                        ) {
+                          <a
+                            class="secondary-button button-link"
+                            routerLink="/bookings"
+                            [queryParams]="{ booking_id: bookingId }"
+                            >Open booking workflow</a
+                          >
+                        }
+                      }
+                      @case ('view_scheduled_booking') {
+                        @if (
+                          operationalTargetId(summary.recommended_action, 'booking');
+                          as bookingId
+                        ) {
+                          <a
+                            class="secondary-button button-link"
+                            routerLink="/bookings"
+                            [queryParams]="{ booking_id: bookingId }"
+                            >View booking</a
+                          >
+                        }
+                      }
+                      @case ('record_follow_up_outcome') {
+                        @if (
+                          operationalTargetId(summary.recommended_action, 'follow_up') &&
+                          auth.hasPermission(permissions.leadsUpdate)
+                        ) {
+                          <a
+                            class="secondary-button button-link"
+                            routerLink="/follow-ups"
+                            [queryParams]="{ search: current.tracking_id }"
+                            >Open Follow-up workflow</a
+                          >
+                        }
+                      }
+                      @case ('decide_next_action') {
+                        @if (
+                          summary.capabilities.can_create_follow_up &&
+                          auth.hasPermission(permissions.leadsUpdate)
+                        ) {
+                          <button class="secondary-button" type="button" (click)="openFollowUp()">
+                            Create Follow-up
+                          </button>
+                        }
+                        @if (
+                          summary.capabilities.can_log_contact &&
+                          auth.hasPermission(permissions.leadsUpdate)
+                        ) {
+                          <button class="secondary-button" type="button" (click)="openLogContact()">
+                            Log contact
+                          </button>
+                        }
+                      }
+                      @case ('create_first_follow_up_or_log_contact') {
+                        @if (
+                          summary.capabilities.can_create_follow_up &&
+                          auth.hasPermission(permissions.leadsUpdate)
+                        ) {
+                          <button class="secondary-button" type="button" (click)="openFollowUp()">
+                            Create first Follow-up
+                          </button>
+                        }
+                        @if (
+                          summary.capabilities.can_log_contact &&
+                          auth.hasPermission(permissions.leadsUpdate)
+                        ) {
+                          <button class="secondary-button" type="button" (click)="openLogContact()">
+                            Log contact
+                          </button>
+                        }
+                      }
+                    }
+                  </div>
+                }
+              </section>
+              <section>
+                <h3>Next Follow-up</h3>
+                @if (summary.next_follow_up; as followUp) {
+                  <strong>{{ formatScheduled(followUp.due_at, followUp.timezone) }}</strong>
+                  <p>
+                    {{ followUp.assigned_staff.label }}
+                    @if (followUp.contact_method) {
+                      · {{ label(followUp.contact_method) }}
+                    }
+                  </p>
+                  <small>{{ bookingZoneLabel(followUp.timezone) }}</small>
+                } @else {
+                  <p>No visible pending Follow-up.</p>
+                }
+              </section>
+              <section>
+                <h3>Next Booking</h3>
+                @if (summary.next_booking; as booking) {
+                  <strong>
+                    {{ formatScheduled(booking.scheduled_at, booking.timezone) }} –
+                    {{ formatScheduled(booking.expected_end_at, booking.timezone) }}
+                  </strong>
+                  <p>{{ booking.responsible_staff.label }} · {{ label(booking.status) }}</p>
+                  <small>{{ bookingZoneLabel(booking.timezone) }}</small>
+                } @else {
+                  <p>No visible upcoming booking.</p>
+                }
+              </section>
+              <section class="operational-last-outcome">
+                <h3>Last communication outcome</h3>
+                @if (summary.last_communication; as communication) {
+                  <strong>{{ communication.outcome_label }}</strong>
+                  <p>
+                    {{ label(communication.method) }} ·
+                    {{ communication.occurred_at | date: 'medium' }}
+                  </p>
+                  @if (communication.performer) {
+                    <small>Recorded by {{ communication.performer.label }}</small>
+                  }
+                } @else {
+                  <p>No recorded communication</p>
+                }
+              </section>
+            </div>
+            <small class="operational-calculated">
+              Summary calculated {{ summary.calculated_at | date: 'medium' }}
+            </small>
+          } @else {
+            <p class="operational-unavailable">Not available</p>
+          }
+        </section>
+        <app-clinic-lead-detail
+          [leadId]="current.id"
+          [assignedOwnerLabel]="assigneeName(current.assigned_user_id)"
+        />
         <section class="detail-card">
           <h2>Contact</h2>
           <dl class="detail-grid">
@@ -225,21 +441,21 @@
           >
             <div class="activity-card-header">
               <div>
-                <p class="eyebrow">Customer lifecycle</p>
-                <h2 id="customer-lifecycle-title">Converted to customer</h2>
+                <p class="eyebrow">Patient lifecycle</p>
+                <h2 id="customer-lifecycle-title">Converted to Patient</h2>
               </div>
               @if (auth.hasPermission(permissions.customersView)) {
                 <a
                   class="secondary-button button-link"
-                  [routerLink]="['/customers', lifecycle.customer.id]"
+                  [routerLink]="['/patients', lifecycle.customer.id]"
                 >
-                  View customer
+                  View Patient
                 </a>
               }
             </div>
             <dl class="detail-grid">
               <div>
-                <dt>Customer</dt>
+                <dt>Patient</dt>
                 <dd>{{ lifecycle.customer.first_name }} {{ lifecycle.customer.last_name }}</dd>
               </div>
               <div>
@@ -487,22 +703,15 @@
                             }}
                           </span>
                         </div>
-                        @if (entry.current && canModifyBooking(entry.booking)) {
+                        @if (entry.current && auth.hasPermission(permissions.leadsView)) {
                           <div class="booking-actions">
-                            <button
+                            <a
                               class="text-button"
-                              type="button"
-                              (click)="openReschedule(entry.booking)"
+                              routerLink="/bookings"
+                              [queryParams]="{ view: 'all', search: lead()?.tracking_id }"
                             >
-                              Reschedule
-                            </button>
-                            <button
-                              class="text-button danger-text"
-                              type="button"
-                              (click)="openCancelBooking(entry.booking)"
-                            >
-                              Cancel
-                            </button>
+                              Manage in Bookings
+                            </a>
                           </div>
                         }
                       </div>
@@ -524,7 +733,7 @@
                         </div>
                         <div>
                           <dt>Timezone</dt>
-                          <dd>{{ entry.event.new_timezone }}</dd>
+                          <dd>{{ bookingZoneLabel(entry.event.new_timezone) }}</dd>
                         </div>
                         <div>
                           <dt>Recorded by</dt>
@@ -540,8 +749,7 @@
                       </p>
                       @if (
                         entry.event.event_type === 'rescheduled' &&
-                        entry.event.previous_scheduled_at &&
-                        entry.event.previous_timezone
+                        entry.event.previous_scheduled_at
                       ) {
                         <p class="activity-copy">
                           <b>Previous schedule:</b>
@@ -551,7 +759,7 @@
                               entry.event.previous_timezone
                             )
                           }}
-                          ({{ entry.event.previous_timezone }})
+                          ({{ bookingZoneLabel(entry.event.previous_timezone) }})
                         </p>
                       }
                       @if (entry.event.notes) {
@@ -1161,18 +1369,71 @@
           <label>
             Scheduled at
             <input type="datetime-local" formControlName="scheduledAt" />
+            <small class="field-help">
+              Times shown in
+              {{ workspaceTimezone.timezone() || 'an unconfigured clinic timezone' }}.
+            </small>
             @if (bookingFieldError('scheduled_at'); as error) {
               <small class="field-error">{{ error }}</small>
             }
           </label>
           <label>
-            Timezone
-            <input type="text" formControlName="timezone" readonly />
-            <small class="field-help">Scheduling uses your current IANA timezone.</small>
-            @if (bookingFieldError('timezone'); as error) {
+            Duration (minutes)
+            <input type="number" min="5" max="1440" step="5" formControlName="durationMinutes" />
+            <small class="field-help">No service duration is assumed.</small>
+            @if (bookingFieldError('duration_minutes'); as error) {
               <small class="field-error">{{ error }}</small>
             }
           </label>
+          @if (bookingEndPreview(); as endTime) {
+            <p class="full field-help">
+              Calculated end: {{ endTime }}. The server-derived end time remains authoritative.
+            </p>
+          }
+          @if (!workspaceTimezone.configured()) {
+            <p class="full lead-alert">
+              Scheduling is blocked until the clinic timezone is configured.
+              @if (canManageTimezone()) {
+                <a routerLink="/settings/date-time">Open Date &amp; Time settings</a>.
+              } @else {
+                Contact the workspace administrator.
+              }
+            </p>
+          }
+          @if (bookingTimezoneReviewRequired()) {
+            <div class="full lead-alert" role="alert">
+              @if (reschedulingBooking()) {
+                Rescheduling uses the current clinic timezone.
+              } @else {
+                The clinic timezone changed while this draft was open.
+              }
+              The wall-clock value was not silently reinterpreted. Review it in
+              {{ workspaceTimezone.timezone() || 'the current setting' }}.
+              <button
+                class="secondary-button"
+                type="button"
+                (click)="confirmBookingTimezoneReview()"
+              >
+                I reviewed the time
+              </button>
+            </div>
+          }
+          @if (bookingOccurrences().length) {
+            <fieldset class="full completion-choice">
+              <legend>Choose the daylight-saving occurrence</legend>
+              @for (occurrence of bookingOccurrences(); track occurrence.offset) {
+                <label>
+                  <input
+                    type="radio"
+                    name="booking-offset"
+                    [checked]="selectedBookingOffset() === occurrence.offset"
+                    (change)="chooseBookingOffset(occurrence.offset)"
+                  />
+                  {{ occurrence.label }}
+                </label>
+              }
+            </fieldset>
+          }
           @if (!reschedulingBooking()) {
             <label>
               Initial status
@@ -1259,7 +1520,7 @@
       <h2 id="cancel-booking-title">Cancel this booking?</h2>
       <p>
         Scheduled for {{ formatScheduled(booking.scheduled_at, booking.timezone) }} ({{
-          booking.timezone
+          bookingZoneLabel(booking.timezone)
         }}). The cancellation is recorded in booking history and does not change the lead’s status.
       </p>
       @if (bookingError()) {

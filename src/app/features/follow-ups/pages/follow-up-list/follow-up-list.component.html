@@ -1,0 +1,506 @@
+<section class="follow-up-page">
+  <header class="follow-up-header">
+    <div>
+      <p class="eyebrow">Clinic scheduling</p>
+      <h1>Follow-ups</h1>
+      <p>Review and schedule patient Follow-ups without sending a message.</p>
+    </div>
+    @if (canCreate()) {
+      <button class="primary-button" type="button" (click)="openCreate()">Add Follow-up</button>
+    }
+  </header>
+
+  <nav class="view-tabs" aria-label="Follow-up views">
+    @for (view of views; track view) {
+      <button
+        type="button"
+        [class.active]="activeView() === view"
+        [attr.aria-current]="activeView() === view ? 'page' : null"
+        (click)="setView(view)"
+      >
+        {{ viewLabel(view) }}
+      </button>
+    }
+  </nav>
+
+  <form class="follow-up-filters" [formGroup]="filters" (ngSubmit)="applyFilters()">
+    <label class="search-filter">
+      Lead search
+      <input
+        type="search"
+        formControlName="search"
+        placeholder="Name, tracking ID, email, phone or WhatsApp"
+      />
+    </label>
+    @if (canCreate() && assignees().length) {
+      <label>
+        Assignee
+        <select formControlName="assigneeId" (change)="applyFilters()">
+          <option value="">All permitted assignees</option>
+          @for (assignee of assignees(); track assignee.id) {
+            <option [value]="assignee.id">{{ assignee.label }}</option>
+          }
+        </select>
+      </label>
+    }
+    <label>
+      Contact method
+      <select formControlName="contactMethod" (change)="applyFilters()">
+        <option value="">All methods</option>
+        @for (method of contactMethods; track method) {
+          <option [value]="method">{{ label(method) }}</option>
+        }
+      </select>
+    </label>
+    <label>
+      Priority
+      <select formControlName="priority" (change)="applyFilters()">
+        <option value="">All priorities</option>
+        @for (priority of priorities; track priority) {
+          <option [value]="priority">{{ label(priority) }}</option>
+        }
+      </select>
+    </label>
+    <div class="filter-actions">
+      @if (hasActiveFilters()) {
+        <button class="secondary-button" type="button" (click)="clearFilters()">Reset</button>
+      }
+      <button class="secondary-button" type="submit">Apply</button>
+    </div>
+  </form>
+
+  @if (notice()) {
+    <p class="lead-notice" role="status">{{ notice() }}</p>
+  }
+  @if (error()) {
+    <div class="lead-alert follow-up-alert" role="alert">
+      <p>{{ error() }}</p>
+      <div>
+        <button class="secondary-button" type="button" (click)="retryList()">Retry</button>
+        @if (errorCode() === 'clinic_timezone_not_configured' && canManageTimezone()) {
+          <a class="secondary-button button-link" routerLink="/settings/date-time">
+            Open Date &amp; Time settings
+          </a>
+        }
+      </div>
+    </div>
+  }
+
+  <div class="follow-up-list-shell">
+    @if (loading()) {
+      <div class="follow-up-state" role="status">Loading Follow-ups…</div>
+    } @else if (!error() && !items().length) {
+      <div class="follow-up-state">
+        <strong>No Follow-ups found</strong>
+        <p>No records match this view and its current filters.</p>
+      </div>
+    } @else if (items().length) {
+      <div class="follow-up-table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Lead</th>
+              <th>Purpose</th>
+              <th>Due</th>
+              <th>Method</th>
+              <th>Assignee</th>
+              <th>Priority</th>
+              <th>Status</th>
+              <th>Outcome</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (task of items(); track task.id) {
+              <tr [class.overdue-row]="task.is_overdue">
+                <td data-label="Lead">
+                  @if (canOpenLead()) {
+                    <a class="lead-name" [routerLink]="['/leads', task.lead.id]">
+                      {{ task.lead.name }}
+                    </a>
+                  } @else {
+                    <strong class="lead-name">{{ task.lead.name }}</strong>
+                  }
+                  <span class="tracking-id">{{ task.lead.tracking_id }}</span>
+                  <span class="contact-line">
+                    @if (task.lead.phone) {
+                      <span>Phone {{ task.lead.phone }}</span>
+                    }
+                    @if (task.lead.whatsapp_number) {
+                      <span>WhatsApp {{ task.lead.whatsapp_number }}</span>
+                    }
+                    @if (task.lead.email) {
+                      <span>{{ task.lead.email }}</span>
+                    }
+                  </span>
+                </td>
+                <td data-label="Purpose">
+                  <strong>{{ task.purpose }}</strong>
+                  @if (task.lead.service_interest_label) {
+                    <span class="muted-line">{{ task.lead.service_interest_label }}</span>
+                  }
+                </td>
+                <td data-label="Due">
+                  <span>{{ formatDue(task) }}</span>
+                  <small>{{ displayTimezoneLabel(task) }}</small>
+                  @if (task.is_overdue) {
+                    <span class="overdue-badge">Overdue</span>
+                  }
+                </td>
+                <td data-label="Method">{{ label(task.contact_method) }}</td>
+                <td data-label="Assignee">{{ task.assigned_user.label }}</td>
+                <td data-label="Priority">
+                  <span class="priority-badge priority-{{ task.priority }}">
+                    {{ label(task.priority) }}
+                  </span>
+                </td>
+                <td data-label="Status">
+                  <span class="status-badge status-{{ task.status }}">{{
+                    label(task.status)
+                  }}</span>
+                </td>
+                <td data-label="Outcome">
+                  @if (task.outcome; as outcome) {
+                    <strong>{{ outcome.label }}</strong>
+                    <small>{{ formatOutcomeTime(task) }}</small>
+                    <small>{{ outcomeTimezoneLabel(task) }}</small>
+                    <small
+                      >{{ label(outcome.contact_method) }} · {{ outcome.performed_by.label }}</small
+                    >
+                  } @else {
+                    <span class="muted-line">Not recorded</span>
+                  }
+                </td>
+                <td data-label="Action">
+                  @if (
+                    task.capabilities.can_record_outcome &&
+                    (task.status === 'pending' || task.status === 'in_progress')
+                  ) {
+                    <button class="secondary-button" type="button" (click)="openOutcome(task)">
+                      Record Outcome
+                    </button>
+                  } @else {
+                    <span class="muted-line">—</span>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <nav class="follow-up-pagination" aria-label="Follow-up pages">
+        <span>Page {{ page() }} of {{ pageCount() }} · {{ total() }} Follow-ups</span>
+        <div>
+          <button
+            type="button"
+            [disabled]="page() <= 1 || loading()"
+            (click)="goToPage(page() - 1)"
+          >
+            Previous
+          </button>
+          <button
+            type="button"
+            [disabled]="page() >= pageCount() || loading()"
+            (click)="goToPage(page() + 1)"
+          >
+            Next
+          </button>
+        </div>
+      </nav>
+    }
+  </div>
+</section>
+
+@if (modalOpen()) {
+  <div class="lead-modal-backdrop follow-up-modal-backdrop" (click)="closeCreate()">
+    <section
+      class="lead-modal follow-up-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="follow-up-modal-title"
+      (click)="$event.stopPropagation()"
+    >
+      <header class="modal-header">
+        <div>
+          <p class="eyebrow">New clinic task</p>
+          <h2 id="follow-up-modal-title">Add Follow-up</h2>
+        </div>
+        <button class="modal-close" type="button" aria-label="Close" (click)="closeCreate()">
+          ×
+        </button>
+      </header>
+
+      @if (createSuccess(); as success) {
+        <div class="create-success" role="status">
+          <strong>
+            {{ success.data.idempotent_replay ? 'Follow-up recovered' : 'Follow-up created' }}
+          </strong>
+          <p>{{ success.data.task.lead.name }} · {{ success.data.task.purpose }}</p>
+          <dl>
+            <div>
+              <dt>Due</dt>
+              <dd>{{ formatDue(success.data.task) }}</dd>
+            </div>
+            <div>
+              <dt>Assignee</dt>
+              <dd>{{ success.data.task.assigned_user.label }}</dd>
+            </div>
+            <div>
+              <dt>Status</dt>
+              <dd>{{ label(success.data.task.status) }}</dd>
+            </div>
+          </dl>
+          @for (warning of success.data.warnings; track warning) {
+            <p class="warning-copy">{{ warning }}</p>
+          }
+          <button class="primary-button" type="button" (click)="closeCreate()">Done</button>
+        </div>
+      } @else {
+        @if (createError()) {
+          <div class="lead-alert follow-up-alert" role="alert">
+            <p>{{ createError() }}</p>
+            @if (!workspaceTimezone.configured() && canManageTimezone()) {
+              <a class="secondary-button button-link" routerLink="/settings/date-time">
+                Open Date &amp; Time settings
+              </a>
+            }
+          </div>
+        }
+
+        @if (uncertainSubmission()) {
+          <div class="uncertain-actions">
+            <button
+              class="primary-button"
+              type="button"
+              [disabled]="saving()"
+              (click)="retrySameSubmission()"
+            >
+              {{ saving() ? 'Recovering…' : 'Retry same submission' }}
+            </button>
+          </div>
+        } @else {
+          <div class="modal-step">
+            <div class="step-heading">
+              <span>1</span>
+              <div>
+                <h3>Select Lead</h3>
+                <p>Only backend-confirmed eligible Leads are shown.</p>
+              </div>
+            </div>
+
+            @if (selectedLead(); as lead) {
+              <article class="selected-lead">
+                <div>
+                  <strong>{{ lead.name }}</strong>
+                  <span>{{ lead.tracking_id }} · {{ label(lead.lifecycle_status) }}</span>
+                  <small>
+                    {{ lead.phone || 'No phone' }} · {{ lead.whatsapp_number || 'No WhatsApp' }} ·
+                    {{ lead.email || 'No email' }}
+                  </small>
+                </div>
+                <button class="secondary-button" type="button" (click)="changeLead()">
+                  Change
+                </button>
+                @if (lead.pending_follow_up_count > 0) {
+                  <p class="pending-warning">
+                    This Lead already has {{ lead.pending_follow_up_count }} pending Follow-up{{
+                      lead.pending_follow_up_count === 1 ? '' : 's'
+                    }}.
+                  </p>
+                }
+              </article>
+            } @else {
+              <label class="lead-search-field">
+                Search eligible Leads
+                <input
+                  #leadSearchInput
+                  type="search"
+                  [formControl]="leadSearch"
+                  autocomplete="off"
+                  placeholder="Name, tracking ID, email, mobile or WhatsApp"
+                />
+              </label>
+              @if (leadOptionsError()) {
+                <p class="inline-error" role="alert">{{ leadOptionsError() }}</p>
+              }
+              <div class="lead-option-list" role="listbox" aria-label="Eligible Leads">
+                @if (leadOptionsLoading() && !leadOptions().length) {
+                  <p role="status">Searching eligible Leads…</p>
+                } @else if (!leadOptions().length) {
+                  <p>No eligible Leads match this search.</p>
+                } @else {
+                  @for (lead of leadOptions(); track lead.id) {
+                    <button type="button" role="option" (click)="chooseLead(lead)">
+                      <strong>{{ lead.name }}</strong>
+                      <span>{{ lead.tracking_id }} · {{ label(lead.lifecycle_status) }}</span>
+                      <small>
+                        {{ lead.phone || 'No phone' }} ·
+                        {{ lead.whatsapp_number || 'No WhatsApp' }} ·
+                        {{ lead.email || 'No email' }}
+                      </small>
+                      @if (lead.service_interest_label) {
+                        <small>{{ lead.service_interest_label }}</small>
+                      }
+                      @if (lead.pending_follow_up_count > 0) {
+                        <em>{{ lead.pending_follow_up_count }} pending Follow-up(s)</em>
+                      }
+                    </button>
+                  }
+                }
+              </div>
+              @if (leadOptions().length < leadTotal()) {
+                <button
+                  class="load-more-button"
+                  type="button"
+                  [disabled]="leadOptionsLoading()"
+                  (click)="loadMoreLeads()"
+                >
+                  {{ leadOptionsLoading() ? 'Loading…' : 'Load more' }}
+                </button>
+              }
+            }
+          </div>
+
+          <form [formGroup]="createForm" (ngSubmit)="submitCreate()">
+            <div class="modal-step" [class.inactive-step]="!selectedLead()">
+              <div class="step-heading">
+                <span>2</span>
+                <div>
+                  <h3>Follow-up details</h3>
+                  <p>
+                    Times shown in
+                    {{ workspaceTimezone.timezone() || 'an unconfigured clinic timezone' }}.
+                  </p>
+                </div>
+              </div>
+
+              @if (!workspaceTimezone.configured()) {
+                <p class="timezone-warning">
+                  New scheduling is unavailable until the clinic timezone is configured.
+                  @if (canManageTimezone()) {
+                    <a routerLink="/settings/date-time">Open Date &amp; Time settings</a>.
+                  } @else {
+                    Contact the workspace administrator.
+                  }
+                </p>
+              }
+              @if (timezoneReviewRequired()) {
+                <div class="timezone-warning" role="alert">
+                  <p>
+                    The clinic timezone changed. The entered wall-clock time was not reinterpreted.
+                    Review it in {{ workspaceTimezone.timezone() || 'the current setting' }}.
+                  </p>
+                  <button class="secondary-button" type="button" (click)="confirmTimezoneReview()">
+                    I reviewed the time
+                  </button>
+                </div>
+              }
+
+              <div class="create-grid">
+                <label>
+                  Date
+                  <input type="date" formControlName="date" />
+                  @if (fieldError('due_at'); as error) {
+                    <small class="field-error">{{ error }}</small>
+                  }
+                </label>
+                <label>
+                  Time
+                  <input type="time" formControlName="time" />
+                </label>
+                <label>
+                  Assigned staff
+                  @if (canAssignOthers()) {
+                    <select formControlName="assignedUserId" (change)="assigneeChanged()">
+                      <option value="">Select staff</option>
+                      @for (assignee of assignees(); track assignee.id) {
+                        <option [value]="assignee.id">{{ assignee.label }}</option>
+                      }
+                    </select>
+                  } @else {
+                    <span class="readonly-value">
+                      {{ assignees().length ? assignees()[0].label : 'Loading eligible assignee…' }}
+                    </span>
+                  }
+                  @if (fieldError('assigned_user_id'); as error) {
+                    <small class="field-error">{{ error }}</small>
+                  }
+                  @if (assigneeError()) {
+                    <small class="field-error">{{ assigneeError() }}</small>
+                  }
+                </label>
+                <label>
+                  Contact method
+                  <select formControlName="contactMethod">
+                    @for (method of contactMethods; track method) {
+                      <option [value]="method">{{ label(method) }}</option>
+                    }
+                  </select>
+                  <small>Records intent only; no message is sent.</small>
+                </label>
+                <label class="full">
+                  Purpose
+                  <input type="text" formControlName="purpose" maxlength="200" />
+                  @if (fieldError('purpose'); as error) {
+                    <small class="field-error">{{ error }}</small>
+                  }
+                </label>
+                <label>
+                  Priority
+                  <select formControlName="priority">
+                    @for (priority of priorities; track priority) {
+                      <option [value]="priority">{{ label(priority) }}</option>
+                    }
+                  </select>
+                </label>
+                <label class="full">
+                  Remarks <span>(optional)</span>
+                  <textarea formControlName="remarks" maxlength="10000" rows="3"></textarea>
+                  @if (fieldError('remarks'); as error) {
+                    <small class="field-error">{{ error }}</small>
+                  }
+                </label>
+              </div>
+
+              @if (dueOccurrences().length) {
+                <fieldset class="dst-options">
+                  <legend>Choose the daylight-saving occurrence</legend>
+                  @for (occurrence of dueOccurrences(); track occurrence.offset) {
+                    <label>
+                      <input
+                        type="radio"
+                        name="follow-up-offset"
+                        [checked]="selectedDueOffset() === occurrence.offset"
+                        (change)="chooseDueOffset(occurrence.offset)"
+                      />
+                      {{ occurrence.label }}
+                    </label>
+                  }
+                </fieldset>
+              }
+            </div>
+
+            <div class="modal-actions">
+              <button class="secondary-button" type="button" (click)="closeCreate()">Cancel</button>
+              <button
+                class="primary-button"
+                type="submit"
+                [disabled]="saving() || !selectedLead() || !workspaceTimezone.configured()"
+              >
+                {{ saving() ? 'Creating…' : 'Create Follow-up' }}
+              </button>
+            </div>
+          </form>
+        }
+      }
+    </section>
+  </div>
+}
+
+@if (outcomeTaskId(); as taskId) {
+  <app-follow-up-outcome
+    [taskId]="taskId"
+    (closed)="closeOutcome()"
+    (saved)="outcomeSaved($event)"
+  />
+}

@@ -1,28 +1,28 @@
-<a class="back-link" routerLink="/customers">← Back to customers</a>
+<a class="back-link" [attr.href]="returnUrl">← {{ returnLabel }}</a>
 
 @if (loading()) {
-  <div class="lead-state" role="status">Loading customer…</div>
+  <div class="lead-state" role="status">Loading Patient…</div>
 } @else if (permissionDenied()) {
   <div class="lead-state error">
     <strong>Permission denied</strong>
-    <p>This customer is outside your assigned scope or your role cannot view it.</p>
+    <p>This Patient is outside your assigned scope or your role cannot view it.</p>
   </div>
 } @else if (errorMessage() || !customer()) {
   <div class="lead-state error" role="alert">
-    <strong>We couldn’t load this customer.</strong>
+    <strong>We couldn’t load this Patient.</strong>
     <p>{{ errorMessage() }}</p>
     <button class="secondary-button" type="button" (click)="load()">Try again</button>
   </div>
 } @else if (customer(); as current) {
   <header class="lead-page-header detail-header">
     <div>
-      <p class="eyebrow">Customer relationship</p>
+      <p class="eyebrow">Patient identity</p>
       <h1>{{ current.first_name }} {{ current.last_name }}</h1>
       <p>{{ current.company || current.email }}</p>
     </div>
     <div class="header-actions">
       @if (auth.hasPermission(permissions.customersUpdate)) {
-        <a class="secondary-button" [routerLink]="['/customers', current.id, 'edit']">Edit</a>
+        <a class="secondary-button" [routerLink]="['/patients', current.id, 'edit']">Edit</a>
       }
       @if (auth.hasPermission(permissions.mailSend)) {
         <app-send-email
@@ -39,7 +39,7 @@
   <div class="detail-layout customer-detail-layout">
     <div class="detail-main">
       <section class="detail-card">
-        <h2>Customer details</h2>
+        <h2>Patient details</h2>
         <dl class="detail-grid">
           <div>
             <dt>Email</dt>
@@ -52,6 +52,14 @@
             <dd>{{ current.phone || 'Not provided' }}</dd>
           </div>
           <div>
+            <dt>WhatsApp</dt>
+            <dd>{{ current.whatsapp_number || 'Not provided' }}</dd>
+          </div>
+          <div>
+            <dt>Patient identifier</dt>
+            <dd>{{ patient()?.display_identifier || current.id }}</dd>
+          </div>
+          <div>
             <dt>Company</dt>
             <dd>{{ current.company || 'Not provided' }}</dd>
           </div>
@@ -60,17 +68,16 @@
             <dd>{{ current.created_at | date: 'medium' }}</dd>
           </div>
           <div>
-            <dt>Source</dt>
+            <dt>Origin</dt>
             <dd>
-              @if (isLeadDerived()) {
-                <span class="lead-badge source-lead">Lead</span>
-                @if (current.source_lead_label) {
-                  <span class="source-lead-label">{{ current.source_lead_label }}</span>
-                }
-              } @else {
-                <span [class.source-unknown]="sourceLabel() === 'Unknown'">{{
-                  sourceLabel()
-                }}</span>
+              <span [class.source-unknown]="sourceLabel() === 'Not recorded'">{{
+                sourceLabel()
+              }}</span>
+              @if (patient()?.origin?.source_lead_count) {
+                <span class="source-lead-label"
+                  >{{ patient()!.origin.source_lead_count }} linked source
+                  {{ patient()!.origin.source_lead_count === 1 ? 'Lead' : 'Leads' }}</span
+                >
               }
             </dd>
           </div>
@@ -175,57 +182,70 @@
       <section class="detail-card activity-card">
         <div class="activity-card-header">
           <div>
-            <h2>Previous lead history</h2>
-            <p>Every conversion linked to this customer remains connected to its original lead.</p>
+            <h2>Acquisition provenance</h2>
+            <p>
+              All backend-authorized source Leads and attended Bookings remain linked to this
+              Patient.
+            </p>
           </div>
         </div>
-        @if (!current.conversions.length) {
+        @if (!patient()?.provenance?.length) {
           <div class="activity-empty">
-            <strong>No linked conversions</strong>
+            <strong>No source conversion was recorded</strong>
+            <p>This does not imply attendance or Lead origin.</p>
           </div>
         } @else {
           <ol class="timeline activity-timeline">
-            @for (conversion of current.conversions; track conversion.id) {
+            @for (source of patient()!.provenance; track source.conversion_id) {
               <li class="timeline-assignment">
                 <article>
                   <div class="activity-heading">
                     <div>
-                      <strong>{{ conversion.purchased_service || 'Lead conversion' }}</strong>
-                      <span class="activity-origin">Converted lead</span>
+                      <strong>{{ source.booking_service_label || 'Lead conversion' }}</strong>
+                      <span class="activity-origin"
+                        >{{ source.source_lead_tracking_id }} · {{ source.source_lead_label }}</span
+                      >
                     </div>
-                    @if (auth.hasPermission(permissions.leadsView)) {
-                      <a class="text-button" [routerLink]="['/leads', conversion.lead_id]">
-                        View previous lead history
-                      </a>
-                    }
+                    <div class="row-actions">
+                      @if (auth.hasPermission(permissions.leadsView)) {
+                        <a class="text-button" [routerLink]="['/leads', source.source_lead_id]"
+                          >View Lead</a
+                        >
+                        @if (source.source_booking_id) {
+                          <a
+                            class="text-button"
+                            routerLink="/bookings"
+                            [queryParams]="{ view: 'all', booking_id: source.source_booking_id }"
+                            >View Booking</a
+                          >
+                        }
+                      }
+                    </div>
                   </div>
                   <dl class="activity-metadata">
                     <div>
-                      <dt>Converted</dt>
-                      <dd>{{ conversion.converted_at | date: 'medium' }}</dd>
-                    </div>
-                    <div>
-                      <dt>Reference</dt>
-                      <dd>{{ conversion.reference || 'Not provided' }}</dd>
-                    </div>
-                    <div>
-                      <dt>Acquisition tasks</dt>
+                      <dt>Actual attendance</dt>
                       <dd>
-                        {{ label(conversion.pending_task_disposition) }} ·
-                        {{ conversion.affected_task_count }} affected
+                        {{
+                          source.attended_at
+                            ? (source.attended_at | date: 'medium' : 'UTC') + ' UTC'
+                            : 'Not recorded'
+                        }}
                       </dd>
                     </div>
                     <div>
-                      <dt>Source consent</dt>
-                      <dd>{{ label(conversion.source_consent_status) }}</dd>
+                      <dt>Converted</dt>
+                      <dd>{{ source.converted_at | date: 'medium' : 'UTC' }} UTC</dd>
+                    </div>
+                    <div>
+                      <dt>Converted by</dt>
+                      <dd>{{ source.converted_by }}</dd>
+                    </div>
+                    <div>
+                      <dt>Patient resolution</dt>
+                      <dd>{{ label(source.duplicate_resolution) }}</dd>
                     </div>
                   </dl>
-                  @if (conversion.reason) {
-                    <p class="activity-copy"><b>Conversion reason:</b> {{ conversion.reason }}</p>
-                  }
-                  <p class="activity-copy">
-                    <b>Task reason:</b> {{ conversion.pending_task_reason }}
-                  </p>
                 </article>
               </li>
             }

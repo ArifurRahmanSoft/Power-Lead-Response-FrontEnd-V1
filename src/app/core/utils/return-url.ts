@@ -15,3 +15,13 @@ export function safeInternalReturnUrl(value: string | null | undefined): string 
   const pathname = decoded.split(/[?#]/, 1)[0].replace(/\/+$/, '') || '/';
   return PUBLIC_AUTH_ROUTES.includes(pathname) ? null : value;
 }
+
+export function safeLeadListReturnUrl(value: string | null | undefined): string {
+  const safe = safeInternalReturnUrl(value);
+  return safe === '/leads' ||
+    safe?.startsWith('/leads?') ||
+    safe === '/leads/all' ||
+    safe?.startsWith('/leads/all?')
+    ? safe
+    : '/leads';
+}

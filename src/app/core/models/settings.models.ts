@@ -94,3 +94,19 @@ export interface RolePermissionData {
 export interface RolePermissionUpdateRequest {
   permission_keys: PermissionKey[];
 }
+
+export interface WorkspaceTimezoneSetting {
+  timezone: string | null;
+  configured: boolean;
+  row_version: number;
+}
+
+export interface TimezoneOption {
+  value: string;
+  label: string;
+}
+
+export interface WorkspaceTimezoneUpdateRequest {
+  timezone: string;
+  row_version: number;
+}

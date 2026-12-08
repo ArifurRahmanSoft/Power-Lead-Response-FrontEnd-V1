@@ -1,0 +1,232 @@
+app-booking-list .booking-action-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  align-items: flex-start;
+  min-width: 9rem;
+}
+
+app-booking-list .booking-action-primary,
+app-booking-list .booking-action-menu summary {
+  display: inline-flex;
+  min-height: 2.35rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.5rem 0.72rem;
+  border-radius: 0.55rem;
+  font: inherit;
+  font-size: 0.67rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+app-booking-list .booking-action-primary {
+  border: 1px solid #2f6a57;
+  color: #fff;
+  background: #2f6a57;
+}
+
+app-booking-list .booking-action-primary:hover {
+  background: #255744;
+}
+
+app-booking-list .booking-action-menu {
+  min-width: 0;
+}
+
+app-booking-list .booking-action-bar .booking-action-menu {
+  position: relative;
+}
+
+app-booking-list .booking-action-bar .booking-action-menu[open] {
+  z-index: 10;
+}
+
+app-booking-list .booking-action-menu summary {
+  border: 1px solid #cbd7c9;
+  color: #315246;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(27 57 44 / 8%);
+  list-style: none;
+  user-select: none;
+}
+
+app-booking-list .booking-action-bar .booking-action-menu summary {
+  min-width: 7rem;
+  justify-content: flex-start;
+}
+
+app-booking-list .booking-action-trigger-icon {
+  display: grid;
+  width: 1.3rem;
+  height: 1.3rem;
+  border-radius: 0.35rem;
+  background: #edf3ef;
+  font-size: 1rem;
+  line-height: 1;
+  place-items: center;
+}
+
+app-booking-list .booking-action-chevron {
+  margin-left: auto;
+  transition: transform 120ms ease;
+}
+
+app-booking-list .booking-action-menu summary::-webkit-details-marker {
+  display: none;
+}
+
+app-booking-list .booking-action-menu summary:hover {
+  border-color: #9fb4a5;
+  background: #f7faf6;
+}
+
+app-booking-list .booking-action-menu[open] summary {
+  border-color: #397864;
+  box-shadow: 0 0 0 3px rgb(57 120 100 / 10%);
+}
+
+app-booking-list .booking-action-menu[open] summary .booking-action-chevron {
+  transform: rotate(180deg);
+}
+
+app-booking-list .booking-action-menu-panel {
+  display: grid;
+  min-width: min(15rem, 70vw);
+  gap: 0.15rem;
+  margin-top: 0.35rem;
+  padding: 0.35rem;
+  border: 1px solid #d6dfd3;
+  border-radius: 0.6rem;
+  background: #fff;
+  box-shadow: 0 10px 24px rgb(27 57 44 / 12%);
+}
+
+app-booking-list .booking-action-bar .booking-action-menu-panel {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 10;
+}
+
+app-booking-list tbody tr:last-child .booking-action-bar .booking-action-menu-panel {
+  top: auto;
+  bottom: 100%;
+  margin: 0 0 0.35rem;
+}
+
+app-booking-list .booking-action-menu-panel button,
+app-booking-list .booking-action-menu-panel a {
+  display: flex;
+  width: 100%;
+  min-height: 2.35rem;
+  align-items: center;
+  padding: 0.55rem 0.65rem;
+  border: 0;
+  border-radius: 0.42rem;
+  color: #29483a;
+  background: transparent;
+  font: inherit;
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+app-booking-list .booking-action-menu-panel button:hover:not(:disabled),
+app-booking-list .booking-action-menu-panel a:hover {
+  background: #eef5ed;
+}
+
+app-booking-list .booking-action-menu-panel button:focus-visible,
+app-booking-list .booking-action-menu-panel a:focus-visible,
+app-booking-list .booking-action-primary:focus-visible,
+app-booking-list .booking-action-menu summary:focus-visible {
+  outline: 3px solid rgb(57 120 100 / 20%);
+  outline-offset: 1px;
+}
+
+app-booking-list .booking-action-menu-panel button:disabled {
+  color: #89948d;
+  cursor: not-allowed;
+}
+
+app-booking-list .booking-action-menu-panel .destructive-menu-action {
+  color: #953a34;
+}
+
+app-booking-list .booking-action-menu-panel .destructive-menu-action:hover:not(:disabled) {
+  background: #fff0ee;
+}
+
+app-booking-list .booking-action-menu-panel .combined-block-reason {
+  max-width: 14rem;
+  margin: 0;
+  padding: 0.3rem 0.65rem 0.55rem;
+  color: #795b35;
+  white-space: normal;
+}
+
+app-booking-list .detail-actions {
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid #dce4d9;
+  border-radius: 0.7rem;
+  background: #fbfcfa;
+}
+
+app-booking-list .detail-actions-copy {
+  display: grid;
+  gap: 0.15rem;
+}
+
+app-booking-list .detail-actions-copy strong {
+  color: #294237;
+  font-size: 0.78rem;
+}
+
+app-booking-list .detail-actions-copy small {
+  color: #718078;
+  font-size: 0.64rem;
+}
+
+app-booking-list .detail-action-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: flex-start;
+  justify-content: flex-end;
+}
+
+app-booking-list .detail-action-menu .booking-action-menu-panel {
+  min-width: min(18rem, 75vw);
+}
+
+@media (max-width: 760px) {
+  app-booking-list .booking-action-bar,
+  app-booking-list .booking-action-bar > *,
+  app-booking-list .detail-actions,
+  app-booking-list .detail-action-controls,
+  app-booking-list .detail-action-controls > * {
+    width: 100%;
+  }
+
+  app-booking-list .detail-actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  app-booking-list .booking-action-menu summary,
+  app-booking-list .booking-action-primary {
+    width: 100%;
+  }
+
+  app-booking-list .booking-action-menu-panel,
+  app-booking-list .detail-action-menu .booking-action-menu-panel {
+    min-width: 100%;
+  }
+}

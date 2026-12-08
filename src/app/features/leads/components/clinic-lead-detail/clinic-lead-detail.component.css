@@ -1,0 +1,44 @@
+.clinic-intake-card {
+  border-left: 3px solid #5e8b67;
+}
+
+.clinic-detail-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.clinic-detail-heading h2,
+.clinic-detail-heading p {
+  margin-top: 0;
+}
+
+.clinic-detail-flags summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  cursor: pointer;
+}
+
+.clinic-detail-flags summary span {
+  color: #68746b;
+  font-size: 0.78rem;
+}
+
+.clinic-detail-flags .detail-grid {
+  margin-top: 1rem;
+}
+
+.clinic-audit dd {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 650px) {
+  .clinic-detail-heading,
+  .clinic-detail-flags summary {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}

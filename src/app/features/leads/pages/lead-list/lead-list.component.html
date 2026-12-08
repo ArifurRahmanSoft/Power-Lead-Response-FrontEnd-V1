@@ -8,64 +8,35 @@
     @if (auth.hasPermission(permissions.leadsImport)) {
       <a class="secondary-button button-link" routerLink="/leads/import">Import Excel</a>
     }
-    @if (auth.hasPermission(permissions.leadsCreate)) {
+    @if (
+      auth.hasPermission(permissions.leadsCreate) && auth.hasPermission(permissions.leadsAssign)
+    ) {
       <a
         class="primary-button button-link"
         routerLink="/leads/new"
         [queryParams]="createLeadQueryParams()"
-        >Add lead</a
+        >Add clinic lead</a
       >
     }
   </div>
 </header>
 
+<app-leads-section-nav active="list" [communicationQueryParams]="communicationQueryParams()" />
+
 <form class="lead-filter-panel" [formGroup]="filters" (ngSubmit)="applyFilters()">
   <div class="filter-panel-heading">
     <div>
       <p class="eyebrow">Lead finder</p>
-      <h2>Find the right lead</h2>
-      <p>Search your records, then narrow the results with the filters below.</p>
+      <h2>Filter the lead list</h2>
+      <p>Narrow the results with the available filters below.</p>
     </div>
     <div class="filter-actions">
       <button class="secondary-button" type="button" (click)="clearFilters()">Reset</button>
       <button class="primary-button" type="submit">Apply filters</button>
     </div>
   </div>
-  <label class="search-wide">
-    Search leads
-    <span class="search-control">
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path
-          d="m21 21-4.35-4.35m2.35-5.65a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z"
-          fill="none"
-          stroke="currentColor"
-          stroke-linecap="round"
-          stroke-width="2"
-        />
-      </svg>
-      <input
-        type="search"
-        formControlName="search"
-        placeholder="Search by name, email, or tracking ID"
-      />
-    </span>
-  </label>
   <label class="hidden-filter">Company<input formControlName="company" /></label>
   <label class="hidden-filter">Industry<input formControlName="industry" /></label>
-  <label class="service-filter" for="service-requested-filter">
-    Service Requested
-    <select
-      id="service-requested-filter"
-      class="service-requested-select"
-      formControlName="serviceRequested"
-      [attr.aria-busy]="serviceOptionsLoading()"
-    >
-      <option value="">All services</option>
-      @for (option of serviceOptions(); track option.value) {
-        <option [value]="option.value">{{ option.label }}</option>
-      }
-    </select>
-  </label>
   <label class="hidden-filter"
     >Country<input
       formControlName="country"
@@ -84,22 +55,6 @@
     </select></label
   >
   <label class="filter-third"
-    >Email status<select formControlName="emailStatus">
-      <option value="">All email statuses</option>
-      @for (status of emailStatuses; track status) {
-        <option [value]="status">{{ label(status) }}</option>
-      }
-    </select></label
-  >
-  <label class="filter-third"
-    >Source<select formControlName="source">
-      <option value="">All sources</option>
-      @for (source of sources; track source) {
-        <option [value]="source">{{ label(source) }}</option>
-      }
-    </select></label
-  >
-  <label class="filter-third"
     >Assignee
     @if (auth.hasPermission(permissions.settingsUsersView)) {
       <select formControlName="assignedUserId">
@@ -112,13 +67,22 @@
       <input formControlName="assignedUserId" placeholder="User UUID" />
     }
   </label>
+  <label class="filter-third"
+    >Current Position
+    <select formControlName="operationalPosition">
+      <option value="">All positions</option>
+      @for (option of operationalPositionOptions; track option.value) {
+        <option [value]="option.value">{{ option.label }}</option>
+      }
+    </select>
+  </label>
 </form>
 
 @if (notice()) {
   <p class="lead-notice" role="status">
     <span>{{ notice() }}</span>
     @if (convertedCustomerId(); as customerId) {
-      <a [routerLink]="['/customers', customerId]">View Customer</a>
+      <a [routerLink]="['/patients', customerId]">View Patient</a>
     }
   </p>
 }
@@ -160,7 +124,7 @@
         "
         (click)="openSelectedAsCustomer()"
       >
-        Set as Customer
+        Set as Patients
       </button>
       @if (auth.hasPermission(permissions.mailSend)) {
         <button class="primary-button" type="button" (click)="sendSelected()">Send Email</button>
@@ -202,8 +166,8 @@
       <p>Try changing the filters, or add a lead if you have permission.</p>
     </div>
   } @else {
-    <div class="lead-table-wrap">
-      <table>
+    <div class="lead-table-wrap lead-list-table-wrap">
+      <table aria-label="Ad leads">
         <thead>
           <tr>
             <th class="selection-column">
@@ -217,22 +181,20 @@
               />
             </th>
             <th>Full name</th>
-            <th>Company</th>
+            <th>Mobile Number</th>
             <th>Email</th>
-            <th>Country</th>
             <th>Status</th>
+            <th>Current Position</th>
             <th>Assignee</th>
             <th>Email Status</th>
             <th>Last Email Type</th>
-            <th>SMS Status</th>
-            <th>Message Type</th>
-            <th><span class="visually-hidden">Actions</span></th>
+            <th class="actions-column">Actions</th>
           </tr>
         </thead>
         <tbody>
           @for (lead of items(); track lead.id) {
             <tr>
-              <td class="selection-column">
+              <td class="selection-column" data-label="Select">
                 <input
                   type="checkbox"
                   [attr.aria-label]="'Select ' + lead.first_name + ' ' + lead.last_name"
@@ -240,45 +202,76 @@
                   (change)="toggleLeadSelection(lead.id, $event)"
                 />
               </td>
-              <td>
+              <td data-label="Full name" [title]="lead.first_name + ' ' + lead.last_name">
                 <strong>{{ lead.first_name }} {{ lead.last_name }}</strong>
               </td>
-              <td>
-                {{ lead.company || '—' }}
-                @if (lead.service_requested) {
-                  <small class="cell-secondary">Service: {{ lead.service_requested }}</small>
-                }
+              <td data-label="Mobile Number" [title]="lead.phone || ''">
+                {{ lead.phone || '—' }}
               </td>
-              <td>{{ lead.email }}</td>
-              <td>{{ country(lead.country) }}</td>
-              <td>
+              <td data-label="Email" [title]="lead.email">{{ lead.email }}</td>
+              <td data-label="Status">
                 <span class="lead-badge status-{{ lead.status }}">{{ label(lead.status) }}</span>
               </td>
-              <td class="assignee-cell" [title]="assigneeName(lead.assigned_user_id)">
+              <td data-label="Current Position" class="operational-position-cell">
+                @if (lead.operational_summary; as summary) {
+                  <span class="operational-position position-{{ summary.position_code }}">
+                    {{ summary.position_label || 'Not available' }}
+                  </span>
+                  @if (summary.attention.overdue_follow_up_count > 0) {
+                    <small class="operational-attention overdue">
+                      {{ summary.attention.overdue_follow_up_count }} overdue Follow-up{{
+                        summary.attention.overdue_follow_up_count === 1 ? '' : 's'
+                      }}
+                    </small>
+                  }
+                  @if (summary.attention.unresolved_past_booking_count > 0) {
+                    <small class="operational-attention">
+                      {{ summary.attention.unresolved_past_booking_count }} attendance outcome{{
+                        summary.attention.unresolved_past_booking_count === 1 ? '' : 's'
+                      }}
+                      pending
+                    </small>
+                  }
+                } @else {
+                  <span class="operational-unavailable">Not available</span>
+                }
+              </td>
+              <td
+                data-label="Assignee"
+                class="assignee-cell"
+                [title]="assigneeName(lead.assigned_user_id)"
+              >
                 {{ assigneeName(lead.assigned_user_id) }}
               </td>
-              <td>
+              <td data-label="Email Status">
                 <span class="email-status-badge email-state-{{ emailSummary(lead).state }}">
                   {{ emailStatusLabel(lead) }}
                 </span>
               </td>
-              <td>{{ emailStageLabel(lead) }}</td>
-              <td>
-                <span class="sms-status-badge sms-state-{{ smsSummary(lead).provider_status }}">
-                  {{ smsStatusLabel(lead) }}
-                </span>
+              <td data-label="Last Email Type" [title]="emailStageLabel(lead)">
+                {{ emailStageLabel(lead) }}
               </td>
-              <td>{{ smsTypeLabel(lead) }}</td>
-              <td>
+              <td data-label="Actions" class="actions-column">
                 <div class="row-actions">
-                  <a [routerLink]="['/leads', lead.id]" [queryParams]="leadDetailQueryParams()"
+                  <a
+                    class="row-action row-action-view"
+                    [routerLink]="['/leads', lead.id]"
+                    [queryParams]="leadDetailQueryParams()"
                     >View</a
                   >
                   @if (auth.hasPermission(permissions.leadsUpdate)) {
-                    <a [routerLink]="['/leads', lead.id, 'edit']">Edit</a>
+                    <a class="row-action row-action-edit" [routerLink]="['/leads', lead.id, 'edit']"
+                      >Edit</a
+                    >
                   }
                   @if (auth.hasPermission(permissions.leadsDelete)) {
-                    <button type="button" (click)="archiveCandidate.set(lead)">Archive</button>
+                    <button
+                      class="row-action row-action-archive"
+                      type="button"
+                      (click)="archiveCandidate.set(lead)"
+                    >
+                      Archive
+                    </button>
                   }
                 </div>
               </td>
@@ -337,7 +330,7 @@
           } @else if (duplicateCustomerId()) {
             Link Existing Customer
           } @else {
-            Set as Customer
+            Set as Patients
           }
         </button>
       </div>

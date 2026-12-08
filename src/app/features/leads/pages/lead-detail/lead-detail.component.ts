@@ -1,6 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -10,6 +10,14 @@ import { PERMISSIONS } from '../../../../core/models/auth.models';
 import { SettingsUser } from '../../../../core/models/settings.models';
 import { AuthService } from '../../../../core/services/auth.service';
 import { SettingsService } from '../../../../core/services/settings.service';
+import { WorkspaceTimezoneService } from '../../../../core/services/workspace-timezone.service';
+import { apiProblemCode } from '../../../../core/utils/api-problem';
+import { safeLeadListReturnUrl } from '../../../../core/utils/return-url';
+import {
+  ZonedDateTimeOccurrence,
+  instantToZonedLocalValue,
+  zonedDateTimeToIso,
+} from '../../../../core/utils/timezone';
 import { catalogLabel, countryName } from '../../models/lead-catalogs';
 import {
   LEAD_ACTIVITY_CHANNELS,
@@ -24,6 +32,7 @@ import {
   LeadAssignmentHistory,
   LeadBooking,
   LeadBookingEvent,
+  LeadOperationalRecommendedAction,
   LeadPriority,
   LeadStatus,
   PendingTaskDisposition,
@@ -39,6 +48,7 @@ import {
 } from '../../../customers/models/customer.models';
 import { CustomersService } from '../../../customers/services/customers.service';
 import { SendEmailComponent } from '../../../mail/send-email/send-email.component';
+import { ClinicLeadDetailComponent } from '../../components/clinic-lead-detail/clinic-lead-detail.component';
 import {
   OutboundMessage,
   OutboundMessageStatus,
@@ -81,7 +91,14 @@ function localDateTimeValue(value: string | Date = new Date()): string {
 
 @Component({
   selector: 'app-lead-detail',
-  imports: [DatePipe, ReactiveFormsModule, RouterLink, TaskManagerComponent, SendEmailComponent],
+  imports: [
+    DatePipe,
+    ReactiveFormsModule,
+    RouterLink,
+    TaskManagerComponent,
+    SendEmailComponent,
+    ClinicLeadDetailComponent,
+  ],
   templateUrl: './lead-detail.component.html',
 })
 export class LeadDetailComponent {
@@ -93,6 +110,7 @@ export class LeadDetailComponent {
   private readonly outboundMessagesService = inject(OutboundMessagesService);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly auth = inject(AuthService);
+  protected readonly workspaceTimezone = inject(WorkspaceTimezoneService);
 
   protected readonly permissions = PERMISSIONS;
   protected readonly lead = signal<Lead | null>(null);
@@ -228,6 +246,10 @@ export class LeadDetailComponent {
   protected readonly bookingSaving = signal(false);
   protected readonly bookingFieldErrors = signal<Record<string, string>>({});
   protected readonly bookingModalOpen = signal(false);
+  protected readonly bookingOccurrences = signal<readonly ZonedDateTimeOccurrence[]>([]);
+  protected readonly selectedBookingOffset = signal<string | null>(null);
+  protected readonly bookingTimezoneReviewRequired = signal(false);
+  private bookingDraftTimezone = '';
   protected readonly reschedulingBooking = signal<LeadBooking | null>(null);
   protected readonly cancellingBooking = signal<LeadBooking | null>(null);
   protected readonly replyModalOpen = signal(false);
@@ -356,10 +378,11 @@ export class LeadDetailComponent {
       nonNullable: true,
       validators: [Validators.required],
     }),
-    timezone: new FormControl(this.timezoneLabel, {
-      nonNullable: true,
-      validators: [Validators.required],
-    }),
+    durationMinutes: new FormControl<number | null>(null, [
+      Validators.required,
+      Validators.min(5),
+      Validators.max(1440),
+    ]),
     responsibleUserId: new FormControl('', {
       nonNullable: true,
       validators: [Validators.required],
@@ -379,6 +402,17 @@ export class LeadDetailComponent {
   private readonly leadId = this.route.snapshot.paramMap.get('id') || '';
   private conversionRequested = this.route.snapshot.queryParamMap.get('convert') === '1';
   constructor() {
+    effect(() => {
+      this.workspaceTimezone.revision();
+      const timezone = this.workspaceTimezone.timezone() || '';
+      if (
+        this.bookingModalOpen() &&
+        this.bookingDraftTimezone &&
+        timezone !== this.bookingDraftTimezone
+      ) {
+        this.bookingTimezoneReviewRequired.set(true);
+      }
+    });
     this.activityForm.controls.activityType.valueChanges
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((type) => {
@@ -391,7 +425,16 @@ export class LeadDetailComponent {
         }
       });
     this.resetActivityForm();
+    this.bookingForm.controls.scheduledAt.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        this.bookingOccurrences.set([]);
+        this.selectedBookingOffset.set(null);
+      });
     if (this.canChoosePerformer()) this.loadPerformerUsers();
+    this.leads.mutations$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+      this.refreshOperationalSummary();
+    });
     this.load();
   }
 
@@ -644,6 +687,7 @@ export class LeadDetailComponent {
           this.replyModalOpen.set(false);
           this.notice.set(message || 'Manual reply recorded.');
           this.reloadActivities(1);
+          this.refreshOperationalSummary();
         },
         error: (error: unknown) => {
           const details = leadErrorDetails(error, 'Unable to record this reply.');
@@ -656,30 +700,38 @@ export class LeadDetailComponent {
   protected openRecordBooking(): void {
     if (!this.auth.hasPermission(PERMISSIONS.leadsUpdate)) return;
     this.reschedulingBooking.set(null);
+    this.bookingDraftTimezone = this.workspaceTimezone.timezone() || '';
     this.bookingForm.reset({
-      scheduledAt: localDateTimeValue(),
-      timezone: this.timezoneLabel,
+      scheduledAt: this.bookingDraftTimezone
+        ? instantToZonedLocalValue(new Date(), this.bookingDraftTimezone)
+        : '',
+      durationMinutes: null,
       responsibleUserId: this.auth.user()?.id || '',
       status: 'scheduled',
       notes: '',
     });
     this.bookingFieldErrors.set({});
     this.bookingError.set('');
+    this.bookingTimezoneReviewRequired.set(false);
     this.bookingModalOpen.set(true);
   }
 
   protected openReschedule(booking: LeadBooking): void {
     if (!this.canModifyBooking(booking)) return;
     this.reschedulingBooking.set(booking);
+    this.bookingDraftTimezone = this.workspaceTimezone.timezone() || '';
     this.bookingForm.reset({
-      scheduledAt: localDateTimeValue(booking.scheduled_at),
-      timezone: this.timezoneLabel,
+      scheduledAt: this.bookingDraftTimezone
+        ? instantToZonedLocalValue(booking.scheduled_at, this.bookingDraftTimezone)
+        : '',
+      durationMinutes: booking.duration_minutes,
       responsibleUserId: booking.responsible_user_id,
       status: booking.status === 'confirmed' ? 'confirmed' : 'scheduled',
       notes: '',
     });
     this.bookingFieldErrors.set({});
     this.bookingError.set('');
+    this.bookingTimezoneReviewRequired.set(true);
     this.bookingModalOpen.set(true);
   }
 
@@ -696,22 +748,41 @@ export class LeadDetailComponent {
       return;
     }
     const value = this.bookingForm.getRawValue();
-    const scheduledAt = new Date(value.scheduledAt);
-    if (Number.isNaN(scheduledAt.getTime())) {
-      this.bookingFieldErrors.set({ scheduled_at: 'Enter a valid date and time.' });
+    if (!this.workspaceTimezone.configured()) {
+      this.bookingError.set('A clinic timezone must be configured before scheduling a booking.');
+      return;
+    }
+    if (this.bookingTimezoneReviewRequired()) {
+      this.bookingError.set(
+        'Review the booking time in the current clinic timezone and confirm before saving.',
+      );
+      return;
+    }
+    const [dateValue, timeValue] = value.scheduledAt.split('T');
+    const conversion = zonedDateTimeToIso(
+      dateValue,
+      timeValue,
+      this.workspaceTimezone.timezone() || '',
+      this.selectedBookingOffset(),
+    );
+    if (conversion.error || !conversion.iso) {
+      this.bookingOccurrences.set(conversion.occurrences || []);
+      this.bookingFieldErrors.set({
+        scheduled_at: conversion.error || 'Enter a valid date and time.',
+      });
       return;
     }
     const rescheduling = this.reschedulingBooking();
     const request = rescheduling
       ? this.leads.rescheduleBooking(this.leadId, rescheduling.id, {
           row_version: rescheduling.row_version,
-          scheduled_at: scheduledAt.toISOString(),
-          timezone: value.timezone,
+          scheduled_at: conversion.iso,
+          duration_minutes: value.durationMinutes!,
           notes: value.notes.trim() || null,
         })
       : this.leads.createBooking(this.leadId, {
-          scheduled_at: scheduledAt.toISOString(),
-          timezone: value.timezone,
+          scheduled_at: conversion.iso,
+          duration_minutes: value.durationMinutes!,
           responsible_user_id: value.responsibleUserId,
           source: 'manual',
           status: value.status,
@@ -730,8 +801,25 @@ export class LeadDetailComponent {
           this.reschedulingBooking.set(null);
           this.notice.set(message || (rescheduling ? 'Booking rescheduled.' : 'Booking recorded.'));
           this.loadBookings();
+          this.refreshOperationalSummary();
         },
         error: (error: unknown) => {
+          const code = apiProblemCode(error);
+          if (code === 'clinic_timezone_not_configured') {
+            this.workspaceTimezone.refresh().subscribe({ error: () => undefined });
+            this.bookingError.set(
+              'The clinic timezone is not configured. Your booking entries are preserved.',
+            );
+            return;
+          }
+          if (code === 'scheduling_timezone_offset_mismatch') {
+            this.workspaceTimezone.refresh().subscribe({ error: () => undefined });
+            this.bookingTimezoneReviewRequired.set(true);
+            this.bookingError.set(
+              'The clinic timezone or offset changed. Review the booking time before saving again.',
+            );
+            return;
+          }
           const details = leadErrorDetails(error, 'Unable to save this booking.');
           this.bookingError.set(details.message);
           this.bookingFieldErrors.set(details.fieldErrors);
@@ -770,6 +858,7 @@ export class LeadDetailComponent {
           this.cancellingBooking.set(null);
           this.notice.set(message || 'Booking cancelled.');
           this.loadBookings();
+          this.refreshOperationalSummary();
         },
         error: (error: unknown) =>
           this.bookingError.set(leadErrorDetails(error, 'Unable to cancel this booking.').message),
@@ -865,6 +954,7 @@ export class LeadDetailComponent {
           this.correctingActivity.set(null);
           this.notice.set(message || (correction ? 'Correction recorded.' : 'Contact recorded.'));
           this.reloadActivities(1);
+          this.refreshOperationalSummary();
         },
         error: (error: unknown) => {
           const details = leadErrorDetails(error, 'Unable to record this activity.');
@@ -913,15 +1003,34 @@ export class LeadDetailComponent {
     if (backend) return backend;
     const control = {
       scheduled_at: this.bookingForm.controls.scheduledAt,
-      timezone: this.bookingForm.controls.timezone,
+      duration_minutes: this.bookingForm.controls.durationMinutes,
       responsible_user_id: this.bookingForm.controls.responsibleUserId,
       status: this.bookingForm.controls.status,
       notes: this.bookingForm.controls.notes,
     }[field];
     if (!control || !(control.touched || control.dirty)) return '';
     if (control.hasError('required')) return 'This field is required.';
+    if (control.hasError('min') || control.hasError('max')) return 'Enter 5 to 1440 minutes.';
     if (control.hasError('maxlength')) return 'This value is too long.';
     return '';
+  }
+
+  protected bookingEndPreview(): string {
+    const value = this.bookingForm.getRawValue();
+    const timezone = this.workspaceTimezone.timezone() || '';
+    if (!timezone || !value.scheduledAt || !value.durationMinutes) return '';
+    const [dateValue, timeValue] = value.scheduledAt.split('T');
+    const conversion = zonedDateTimeToIso(
+      dateValue,
+      timeValue,
+      timezone,
+      this.selectedBookingOffset(),
+    );
+    if (!conversion.iso || conversion.error) return '';
+    return this.formatScheduled(
+      new Date(new Date(conversion.iso).getTime() + value.durationMinutes * 60_000).toISOString(),
+      timezone,
+    );
   }
 
   protected assignmentFieldError(field: string): string {
@@ -1011,6 +1120,9 @@ export class LeadDetailComponent {
       confirmed: 'Booking confirmed',
       cancelled: 'Booking cancelled',
       rescheduled: 'Booking rescheduled',
+      attended: 'Attendance recorded',
+      no_show: 'No-show recorded',
+      rebooked: 'Booking rebooked',
     }[event.event_type];
   }
 
@@ -1021,16 +1133,70 @@ export class LeadDetailComponent {
     );
   }
 
-  protected formatScheduled(value: string, timezone: string): string {
+  protected formatScheduled(value: string, timezone: string | null): string {
+    const displayTimezone = timezone || this.workspaceTimezone.timezone() || 'UTC';
     try {
       return new Intl.DateTimeFormat(undefined, {
         dateStyle: 'medium',
         timeStyle: 'short',
-        timeZone: timezone,
+        timeZone: displayTimezone,
       }).format(new Date(value));
     } catch {
       return new Date(value).toLocaleString();
     }
+  }
+
+  protected bookingZoneLabel(timezone: string | null): string {
+    if (timezone) return `${timezone} (scheduling snapshot)`;
+    if (this.workspaceTimezone.timezone()) {
+      return `${this.workspaceTimezone.timezone()} (current clinic display zone; original unavailable)`;
+    }
+    return 'UTC (display zone; original unavailable)';
+  }
+
+  protected operationalTargetId(
+    action: LeadOperationalRecommendedAction,
+    type: 'patient' | 'booking' | 'follow_up' | 'lead',
+  ): string {
+    return action.target?.type === type ? action.target.id : '';
+  }
+
+  protected operationalActionBlocked(action: LeadOperationalRecommendedAction): string {
+    if (action.can_perform) return '';
+    const messages: Readonly<Record<string, string>> = {
+      patient_view_not_authorized: 'Patient access is not available for your account.',
+      booking_not_authorized: 'This booking is outside your authorized scope.',
+      booking_update_not_authorized: 'You can view this Lead but cannot update its booking.',
+      conversion_not_authorized: 'Patient conversion is not available for your account.',
+      follow_up_not_authorized: 'This Follow-up is outside your authorized scope.',
+      follow_up_update_not_authorized: 'You can view this Lead but cannot update its Follow-up.',
+      lead_update_not_authorized: 'You can view this Lead but cannot update it.',
+      lead_archived: 'Archived Leads have no active recommended action.',
+      lead_closed: 'Closed Leads have no active recommended action.',
+    };
+    return (
+      action.blocking_reasons
+        .map((reason) => messages[reason])
+        .filter(Boolean)
+        .join(' ') || 'This action is unavailable for your access or the current record state.'
+    );
+  }
+
+  protected canManageTimezone(): boolean {
+    return this.auth.hasPermission(PERMISSIONS.tenantSettingsManage);
+  }
+
+  protected confirmBookingTimezoneReview(): void {
+    this.bookingDraftTimezone = this.workspaceTimezone.timezone() || '';
+    this.bookingTimezoneReviewRequired.set(false);
+    this.bookingOccurrences.set([]);
+    this.selectedBookingOffset.set(null);
+    this.bookingError.set('');
+  }
+
+  protected chooseBookingOffset(offset: string): void {
+    this.selectedBookingOffset.set(offset);
+    this.bookingFieldErrors.update((errors) => ({ ...errors, scheduled_at: '' }));
   }
 
   protected updateStatus(): void {
@@ -1341,7 +1507,7 @@ export class LeadDetailComponent {
   }
 
   private safeLeadReturnUrl(value: string | null): string {
-    return value === '/leads' || value?.startsWith('/leads?') ? value : '/leads';
+    return safeLeadListReturnUrl(value);
   }
 
   private lifecycleBlockingMessage(
@@ -1351,6 +1517,8 @@ export class LeadDetailComponent {
     if (!reason) return '';
     const messages: Readonly<Record<string, string>> = {
       already_converted: 'This lead has already been converted to a customer.',
+      attended_booking_required:
+        'This workspace requires conversion from a backend-authorized attended Booking. Use the Bookings page; this Lead action cannot bypass attendance.',
       lead_archived: 'Archived leads cannot be set as customers.',
       lead_disqualified: 'Disqualified leads cannot be set as customers.',
       lead_must_be_engaged: 'The backend reports that this lead is not eligible for conversion.',
@@ -1467,6 +1635,30 @@ export class LeadDetailComponent {
             'This lead changed in another session. The latest assignee, priority, history, and tasks have been refreshed.';
           if (scope === 'assignment') this.assignmentError.set(message);
           else this.errorMessage.set(message);
+        },
+      });
+  }
+
+  private refreshOperationalSummary(): void {
+    const current = this.lead();
+    if (!current || !Object.prototype.hasOwnProperty.call(current, 'operational_summary')) return;
+    const workspaceId = this.auth.selectedWorkspace?.()?.id || '';
+    this.leads
+      .get(this.leadId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: ({ data }) => {
+          if (workspaceId !== (this.auth.selectedWorkspace?.()?.id || '')) return;
+          this.lead.update((current) =>
+            current
+              ? {
+                  ...current,
+                  operational_summary: data.operational_summary,
+                  can_convert_to_customer: data.can_convert_to_customer,
+                  conversion_blocking_reason: data.conversion_blocking_reason,
+                }
+              : current,
+          );
         },
       });
   }

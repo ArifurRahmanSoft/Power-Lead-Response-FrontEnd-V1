@@ -1,0 +1,60 @@
+:host {
+  position: relative;
+  z-index: 1;
+  display: block;
+  min-width: 0;
+  margin: 0 0 1rem;
+}
+
+.leads-section-nav {
+  display: flex;
+  gap: 0.35rem;
+  width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.1rem 0 0.25rem;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: thin;
+}
+
+.leads-section-nav a {
+  display: inline-flex;
+  min-height: 2.4rem;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  padding: 0.55rem 0.82rem;
+  border: 1px solid #d7dfd4;
+  border-radius: 0.58rem;
+  color: #52635a;
+  background: #fff;
+  font-size: 0.74rem;
+  font-weight: 750;
+  text-decoration: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.leads-section-nav a:hover {
+  border-color: #9fb5a8;
+  color: #285846;
+}
+
+.leads-section-nav a:focus-visible {
+  outline: 3px solid rgb(57 120 100 / 22%);
+  outline-offset: 2px;
+}
+
+.leads-section-nav a[aria-current='page'] {
+  border-color: #2f6a57;
+  color: #fff;
+  background: #2f6a57;
+}
+
+@media (max-width: 480px) {
+  .leads-section-nav a {
+    min-width: 7.5rem;
+    flex: 1 0 auto;
+  }
+}

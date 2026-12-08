@@ -198,6 +198,60 @@ describe('WhatsAppBusinessAppConnectComponent', () => {
       extras: initiated.data.extras,
     });
     expect(options['extras']).toBe(initiated.data.extras);
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.textContent).toContain('SDK app matches initiationYes');
+    expect(root.textContent).toContain('SDK Graph version matches initiationYes');
+    expect(root.textContent).toContain('Graph API versionv25.0');
+    expect(root.textContent).toContain('Coexistence feature type matchesYes');
+    expect(root.textContent).toContain('Session info version is 3Yes');
+    expect(root.textContent).toContain('Embedded Signup versionv4');
+    expect(root.textContent).toContain('Coexistence launch contract validYes');
+  });
+
+  it.each([
+    ['featureType', { sessionInfoVersion: '3', version: 'v4' }],
+    ['sessionInfoVersion', { featureType: 'whatsapp_business_app_onboarding', version: 'v4' }],
+    [
+      'version',
+      {
+        featureType: 'whatsapp_business_app_onboarding',
+        sessionInfoVersion: '3',
+      },
+    ],
+  ])('does not launch when initiation extras omit required %s', async (field, extras) => {
+    const response = initiation() as any;
+    response.data.extras = extras;
+    meta.initiateConnection.mockReturnValueOnce(of(response));
+
+    findButton('Connect WhatsApp Business App').click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(facebook.load).not.toHaveBeenCalled();
+    expect(facebook.login).not.toHaveBeenCalled();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain(`data.extras.${field}`);
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain(
+      'Coexistence launch contract validNo',
+    );
+  });
+
+  it('rejects stringified extras and an invalid Graph API version before SDK initialization', async () => {
+    const response = initiation() as any;
+    response.data.graph_api_version = 'configured-version';
+    response.data.extras = JSON.stringify(response.data.extras);
+    meta.initiateConnection.mockReturnValueOnce(of(response));
+
+    findButton('Connect WhatsApp Business App').click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(facebook.load).not.toHaveBeenCalled();
+    expect(facebook.login).not.toHaveBeenCalled();
+    const text = (fixture.nativeElement as HTMLElement).textContent;
+    expect(text).toContain('data.graph_api_version=<Graph API version>');
+    expect(text).toContain('data.extras');
+    expect(text).toContain('Graph API versionNot supplied or invalid');
+    expect(text).toContain('Extras objectNo');
   });
 
   it('registers the listener before FB.login and handles a synchronous session event', async () => {
@@ -629,7 +683,12 @@ function initiation(expiresAt = new Date(Date.now() + 60_000).toISOString()) {
       graph_api_version: 'v25.0',
       response_type: 'code' as const,
       override_default_response_type: true as const,
-      extras: { version: 'v4', setup: { server: 'unchanged' } },
+      extras: {
+        version: 'v4',
+        featureType: 'whatsapp_business_app_onboarding' as const,
+        sessionInfoVersion: '3' as const,
+        setup: { server: 'unchanged' },
+      },
     },
   };
 }

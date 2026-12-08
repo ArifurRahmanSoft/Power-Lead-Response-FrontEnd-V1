@@ -7,14 +7,14 @@ import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/route
 import { API_CONFIG } from '../../../../core/config/api.config';
 import { AuthUser, PERMISSIONS, PermissionKey } from '../../../../core/models/auth.models';
 import { AuthService } from '../../../../core/services/auth.service';
-import { CustomerDetail } from '../../models/customer.models';
+import { CustomerDetail, PatientDetail } from '../../models/customer.models';
 import { OutboundMessage } from '../../../mail/models/outbound-message.models';
 import { CustomerDetailComponent } from './customer-detail.component';
 
 interface ExposedCustomerDetail {
   customer: WritableSignal<CustomerDetail | null>;
+  patient: WritableSignal<PatientDetail | null>;
   emailEligibilityIssues(): readonly string[];
-  isLeadDerived(): boolean;
   sourceLabel(): string;
   statusLabel(status: string): string;
   failureReason(message: OutboundMessage): string;
@@ -43,6 +43,25 @@ const customer: CustomerDetail = {
   row_version: 1,
   conversions: [],
 };
+const patient: PatientDetail = {
+  id: customerId,
+  display_identifier: customerId,
+  first_name: 'Empty',
+  last_name: 'History',
+  name: 'Empty History',
+  email: 'empty@example.com',
+  phone: null,
+  whatsapp_number: null,
+  created_at: '2026-10-15T04:00:00Z',
+  row_version: 1,
+  origin: {
+    type: 'unknown',
+    source_lead_count: 0,
+    attendance_based_conversion_count: 0,
+    latest_converted_at: null,
+  },
+  provenance: [],
+};
 
 describe('CustomerDetailComponent email activity', () => {
   let fixture: ComponentFixture<CustomerDetailComponent>;
@@ -70,6 +89,7 @@ describe('CustomerDetailComponent email activity', () => {
           provide: AuthService,
           useValue: {
             user: signal<AuthUser | null>(currentUser),
+            selectedWorkspace: signal({ id: 'workspace-1', name: 'Clinic', slug: 'clinic' }),
             hasPermission: (permission: PermissionKey) => permissions().has(permission),
           },
         },
@@ -90,6 +110,9 @@ describe('CustomerDetailComponent email activity', () => {
     http
       .expectOne(`${API_CONFIG.baseUrl}/customers/${customerId}`)
       .flush({ success: true, data: customer });
+    http
+      .expectOne(`${API_CONFIG.baseUrl}/patients/${customerId}`)
+      .flush({ success: true, data: patient });
     fixture.detectChanges();
   }
 
@@ -209,25 +232,21 @@ describe('CustomerDetailComponent email activity', () => {
       data: { items: [], page: 1, size: 100, total: 0 },
     });
 
-    expect(component.isLeadDerived()).toBe(false);
-    expect(component.sourceLabel()).toBe('Unknown');
-    expect(fixture.nativeElement.textContent).toContain('Unknown');
+    expect(component.sourceLabel()).toBe('Not recorded');
+    expect(fixture.nativeElement.textContent).toContain('Not recorded');
 
-    component.customer.set({ ...customer, source_type: 'direct' });
+    component.patient.set({ ...patient, origin: { ...patient.origin, type: 'direct' } });
     fixture.detectChanges();
-    expect(component.sourceLabel()).toBe('Direct');
-    expect(fixture.nativeElement.textContent).toContain('Direct');
+    expect(component.sourceLabel()).toBe('Direct entry');
+    expect(fixture.nativeElement.textContent).toContain('Direct entry');
 
-    component.customer.set({
-      ...customer,
-      source_type: 'lead',
-      source_lead_id: 'lead-1',
-      source_lead_label: 'Jane Doe',
+    component.patient.set({
+      ...patient,
+      origin: { ...patient.origin, type: 'lead', source_lead_count: 1 },
     });
     fixture.detectChanges();
-    expect(component.isLeadDerived()).toBe(true);
-    expect(component.sourceLabel()).toBe('Lead');
-    expect(fixture.nativeElement.textContent).toContain('Jane Doe');
+    expect(component.sourceLabel()).toBe('Lead conversion');
+    expect(fixture.nativeElement.textContent).toContain('1 linked source Lead');
   });
 
   it('shows edit only with customers.update permission', () => {
@@ -238,7 +257,7 @@ describe('CustomerDetailComponent email activity', () => {
     });
     fixture.detectChanges();
     expect(
-      fixture.nativeElement.querySelector(`a[href="/customers/${customerId}/edit"]`),
+      fixture.nativeElement.querySelector(`a[href="/patients/${customerId}/edit"]`),
     ).toBeNull();
 
     permissions.set(
@@ -246,7 +265,106 @@ describe('CustomerDetailComponent email activity', () => {
     );
     fixture.detectChanges();
     expect(
-      fixture.nativeElement.querySelector(`a[href="/customers/${customerId}/edit"]`),
+      fixture.nativeElement.querySelector(`a[href="/patients/${customerId}/edit"]`),
     ).not.toBeNull();
+  });
+
+  it('renders backend provenance and protects Lead and Booking links with record permissions', () => {
+    flushCustomer();
+    expectHistoryRequest().flush({
+      success: true,
+      data: { items: [], page: 1, size: 100, total: 0 },
+    });
+    component.patient.set({
+      ...patient,
+      origin: {
+        type: 'lead',
+        source_lead_count: 1,
+        attendance_based_conversion_count: 1,
+        latest_converted_at: '2026-10-16T05:00:00Z',
+      },
+      provenance: [
+        {
+          conversion_id: 'conversion-1',
+          source_lead_id: 'lead-1',
+          source_lead_tracking_id: 'PL-101',
+          source_lead_label: 'Jane Doe',
+          source_booking_id: 'booking-1',
+          booking_service_id: 12,
+          booking_service_label: 'Consultation',
+          attended_at: '2026-10-16T04:00:00Z',
+          converted_at: '2026-10-16T05:00:00Z',
+          converted_by: 'user-1',
+          duplicate_resolution: 'create_new',
+        },
+      ],
+    });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('PL-101');
+    expect(fixture.nativeElement.textContent).toContain('Consultation');
+    expect(fixture.nativeElement.querySelector('a[href="/leads/lead-1"]')).toBeNull();
+
+    permissions.set(
+      new Set([PERMISSIONS.customersView, PERMISSIONS.mailView, PERMISSIONS.leadsView]),
+    );
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('a[href="/leads/lead-1"]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('a[href^="/bookings"]')).not.toBeNull();
+  });
+});
+
+describe('CustomerDetailComponent All Leads return context', () => {
+  let http: HttpTestingController;
+  let fixture: ComponentFixture<CustomerDetailComponent>;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      imports: [CustomerDetailComponent],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            snapshot: {
+              paramMap: convertToParamMap({ id: customerId }),
+              queryParamMap: convertToParamMap({
+                returnUrl: '/leads/all?conversion=converted&page=2',
+              }),
+            },
+          },
+        },
+        {
+          provide: AuthService,
+          useValue: {
+            user: signal<AuthUser | null>(currentUser),
+            selectedWorkspace: signal({ id: 'workspace-1', name: 'Clinic', slug: 'clinic' }),
+            hasPermission: (permission: PermissionKey) => permission === PERMISSIONS.customersView,
+          },
+        },
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(CustomerDetailComponent);
+    fixture.detectChanges();
+  });
+
+  afterEach(() => {
+    fixture.destroy();
+    http.verify();
+  });
+
+  it('restores the safe filtered All Leads URL from a Patient detail page', () => {
+    const back = fixture.nativeElement.querySelector('.back-link') as HTMLAnchorElement;
+    expect(back.textContent).toContain('Back to All Leads');
+    expect(back.getAttribute('href')).toBe('/leads/all?conversion=converted&page=2');
+
+    http
+      .expectOne(`${API_CONFIG.baseUrl}/customers/${customerId}`)
+      .flush({ success: true, data: customer });
+    http
+      .expectOne(`${API_CONFIG.baseUrl}/patients/${customerId}`)
+      .flush({ success: true, data: patient });
   });
 });

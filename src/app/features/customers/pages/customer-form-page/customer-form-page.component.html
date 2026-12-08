@@ -2,17 +2,17 @@
   <div>
     <a
       class="back-link"
-      [routerLink]="editing && customerId ? ['/customers', customerId] : ['/customers']"
+      [routerLink]="editing && customerId ? ['/patients', customerId] : ['/patients']"
     >
-      ← Back to {{ editing ? 'customer' : 'customers' }}
+      ← Back to {{ editing ? 'Patient' : 'Patients' }}
     </a>
-    <p class="eyebrow">Customer management</p>
-    <h1>{{ editing ? 'Edit customer' : 'Add customer' }}</h1>
+    <p class="eyebrow">Patient management</p>
+    <h1>{{ editing ? 'Edit Patient' : 'Add Patient' }}</h1>
     <p>
       {{
         editing
-          ? 'Update customer contact, company, social, and internal handling information.'
-          : 'Create a direct customer record without creating a lead or sending a message.'
+          ? 'Update the canonical Patient identity and contact record.'
+          : 'Create a direct-entry Patient without creating a Lead, recording attendance, or sending a message.'
       }}
     </p>
   </div>
@@ -26,15 +26,15 @@
 </header>
 
 @if (loading()) {
-  <div class="lead-state" role="status">Loading customer…</div>
+  <div class="lead-state" role="status">Loading Patient…</div>
 } @else if (permissionDenied()) {
   <div class="lead-state error">
     <strong>Permission denied</strong>
-    <p>Your role cannot edit this customer.</p>
+    <p>Your role cannot edit this Patient.</p>
   </div>
 } @else if (errorMessage()) {
   <div class="lead-state error" role="alert">
-    <strong>We couldn’t load this customer.</strong>
+    <strong>We couldn’t load this Patient.</strong>
     <p>{{ errorMessage() }}</p>
     <button class="secondary-button" type="button" (click)="loadCustomer()">Try again</button>
   </div>

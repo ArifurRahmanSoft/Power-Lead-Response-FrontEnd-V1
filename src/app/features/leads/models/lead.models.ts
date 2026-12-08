@@ -47,6 +47,107 @@ export type CompanySize = (typeof COMPANY_SIZES)[number];
 export type RevenuePeriod = (typeof REVENUE_PERIODS)[number];
 export type ConsentStatus = (typeof CONSENT_STATUSES)[number];
 
+export const LEAD_OPERATIONAL_POSITIONS = [
+  'all',
+  'patient',
+  'archived',
+  'closed',
+  'attended_conversion_pending',
+  'attendance_pending',
+  'booked',
+  'follow_up_overdue',
+  'follow_up_scheduled',
+  'needs_next_action',
+  'new_contact_pending',
+] as const;
+
+export type LeadOperationalPosition = (typeof LEAD_OPERATIONAL_POSITIONS)[number];
+
+export interface LeadOperationalUserSummary {
+  id: string;
+  label: string;
+}
+
+export interface LeadOperationalTarget {
+  type: string;
+  id: string;
+}
+
+export interface LeadOperationalFollowUp {
+  id: string;
+  due_at: string;
+  timezone: string | null;
+  status: string;
+  contact_method: string | null;
+  assigned_staff: LeadOperationalUserSummary;
+  is_overdue: boolean;
+}
+
+export interface LeadOperationalBooking {
+  id: string;
+  scheduled_at: string;
+  expected_end_at: string;
+  timezone: string;
+  status: string;
+  responsible_staff: LeadOperationalUserSummary;
+  attention_state: string;
+}
+
+export interface LeadOperationalAttention {
+  indicators: string[];
+  pending_follow_up_count: number;
+  overdue_follow_up_count: number;
+  unresolved_past_booking_count: number;
+}
+
+export interface LeadOperationalRecommendedAction {
+  code:
+    | 'view_patient'
+    | 'convert_attended_booking'
+    | 'record_attendance'
+    | 'view_scheduled_booking'
+    | 'record_follow_up_outcome'
+    | 'decide_next_action'
+    | 'create_first_follow_up_or_log_contact'
+    | 'none'
+    | (string & {});
+  label: string;
+  can_perform: boolean;
+  blocking_reasons: string[];
+  target: LeadOperationalTarget | null;
+  due_at: string | null;
+  scheduled_at: string | null;
+  timezone: string | null;
+  assigned_staff: LeadOperationalUserSummary | null;
+}
+
+export interface LeadOperationalLastCommunication {
+  activity_id: string;
+  method: string;
+  outcome_code: string;
+  outcome_label: string;
+  occurred_at: string;
+  performer: LeadOperationalUserSummary | null;
+}
+
+export interface LeadOperationalCapabilities {
+  can_create_follow_up: boolean;
+  can_log_contact: boolean;
+  can_view_patient: boolean;
+}
+
+export interface LeadOperationalSummary {
+  position_code: LeadOperationalPosition;
+  position_label: string;
+  attention: LeadOperationalAttention;
+  next_follow_up: LeadOperationalFollowUp | null;
+  next_booking: LeadOperationalBooking | null;
+  recommended_action: LeadOperationalRecommendedAction;
+  last_communication: LeadOperationalLastCommunication | null;
+  capabilities: LeadOperationalCapabilities;
+  calculated_at: string;
+}
+
 export interface LeadFieldsDto {
   first_name: string;
   last_name: string;
@@ -96,6 +197,7 @@ export interface Lead extends LeadFieldsDto {
   engagement_blocking_reason: string | null;
   email_summary?: LeadEmailSummary;
   sms_summary?: LeadSmsSummary;
+  operational_summary?: LeadOperationalSummary | null;
 }
 
 export type LeadEmailState =
@@ -156,6 +258,8 @@ export interface LeadFilters {
   priority?: LeadPriority | '';
   email_state?: LeadEmailState | '';
   email_stage?: LeadEmailStage | '';
+  operational_position?: Exclude<LeadOperationalPosition, 'all' | 'patient' | 'archived'> | '';
+  has_overdue_follow_up?: true;
 }
 
 export interface LeadServiceOption {
@@ -168,6 +272,66 @@ export interface PageData<T> {
   page: number;
   size: number;
   total: number;
+}
+
+export type AllLeadsConversion = 'all' | 'converted' | 'not_converted';
+export type AllLeadsScope = 'own' | 'team';
+
+export interface AllLeadServiceReference {
+  id: number;
+  label: string;
+}
+
+export interface AllLeadUserReference {
+  id: string;
+  label: string;
+}
+
+export interface AllLeadOperationalSummary {
+  position_code: string;
+  position_label: string;
+}
+
+export interface AllLeadItem {
+  id: string;
+  tracking_id: string;
+  name: string;
+  first_name: string;
+  last_name: string;
+  phone: string | null;
+  whatsapp_number: string | null;
+  email: string | null;
+  service_interest: AllLeadServiceReference | null;
+  lifecycle_status: LeadStatus;
+  operational_summary: AllLeadOperationalSummary;
+  assigned_user: AllLeadUserReference | null;
+  is_converted: boolean;
+  patient_reference?: { id: string } | null;
+  can_view_lead: boolean;
+  can_view_patient: boolean;
+}
+
+export interface AllLeadsPage {
+  items: AllLeadItem[];
+  page: number;
+  size: number;
+  total: number;
+  scope: AllLeadsScope;
+  scope_description: string;
+  applied_filters: Record<string, unknown>;
+  calculated_at: string;
+}
+
+export interface AllLeadsRequestParams {
+  page?: number;
+  size?: number;
+  search?: string;
+  service_id?: number;
+  status?: LeadStatus;
+  operational_position?: string;
+  assigned_user_id?: string;
+  conversion?: AllLeadsConversion;
+  scope?: AllLeadsScope;
 }
 
 export interface DataResponse<T> {
@@ -260,7 +424,14 @@ export interface ManualReply {
   provider_verified: boolean;
 }
 
-export const BOOKING_STATUSES = ['scheduled', 'confirmed', 'cancelled', 'completed'] as const;
+export const BOOKING_STATUSES = [
+  'scheduled',
+  'confirmed',
+  'attended',
+  'no_show',
+  'cancelled',
+  'completed',
+] as const;
 export type BookingStatus = (typeof BOOKING_STATUSES)[number];
 export type BookingSource = 'manual' | LeadActivityChannel;
 
@@ -268,7 +439,9 @@ export interface LeadBooking {
   id: string;
   lead_id: string;
   scheduled_at: string;
-  timezone: string;
+  duration_minutes: number | null;
+  ends_at: string | null;
+  timezone: string | null;
   responsible_user_id: string;
   source: BookingSource;
   status: BookingStatus;
@@ -283,7 +456,7 @@ export interface LeadBooking {
 
 export interface LeadBookingCreateRequest {
   scheduled_at: string;
-  timezone: string;
+  duration_minutes: number;
   responsible_user_id: string;
   source: BookingSource;
   status: Extract<BookingStatus, 'scheduled' | 'confirmed'>;
@@ -297,10 +470,11 @@ export interface LeadBookingTransitionRequest {
 
 export interface LeadBookingRescheduleRequest extends LeadBookingTransitionRequest {
   scheduled_at: string;
-  timezone: string;
+  duration_minutes: number;
 }
 
-export type LeadBookingEventType = 'created' | 'confirmed' | 'cancelled' | 'rescheduled';
+export type LeadBookingEventType =
+  'created' | 'confirmed' | 'cancelled' | 'rescheduled' | 'attended' | 'no_show' | 'rebooked';
 
 export interface LeadBookingEvent {
   id: string;
@@ -309,8 +483,12 @@ export interface LeadBookingEvent {
   new_status: BookingStatus;
   previous_scheduled_at: string | null;
   new_scheduled_at: string;
+  previous_duration_minutes: number | null;
+  new_duration_minutes: number | null;
+  previous_ends_at: string | null;
+  new_ends_at: string | null;
   previous_timezone: string | null;
-  new_timezone: string;
+  new_timezone: string | null;
   notes: string | null;
   recorded_by: string;
   recorded_at: string;
@@ -327,9 +505,11 @@ export interface LeadActivityAmendRequest extends Partial<LeadActivityValues> {
 export interface LeadImportSummary {
   total: number;
   valid: number;
+  warning: number;
   invalid: number;
   duplicate: number;
   inserted: number;
+  skipped: number;
   failed: number;
 }
 
@@ -353,8 +533,10 @@ export interface LeadImportRowError {
 
 export interface LeadImportRow {
   row_number: number;
-  status: string;
+  status: 'valid' | 'invalid' | 'duplicate' | 'inserted' | 'failed' | (string & {});
   errors: LeadImportRowError[];
+  warnings: LeadImportRowError[];
+  values: Record<string, unknown>;
   lead_id: string | null;
 }
 
@@ -370,29 +552,73 @@ export const LEAD_STATUS_TRANSITIONS: Readonly<Record<LeadStatus, readonly LeadS
 export const IMPORT_CANONICAL_FIELDS = [
   'first_name',
   'last_name',
-  'email',
-  'designation',
-  'company',
-  'country',
-  'email_status',
-  'linkedin_url',
-  'facebook_url',
-  'instagram_url',
-  'x_url',
-  'github_url',
+  'date_of_birth',
   'phone',
   'whatsapp_number',
-  'city',
-  'state',
-  'company_website',
-  'industry',
-  'service_requested',
-  'company_size',
-  'revenue_amount',
-  'revenue_currency',
-  'revenue_period',
-  'notes',
-  'consent_status',
-  'consent_reference',
-  'priority',
+  'email',
+  'contact_method',
+  'best_contact_time',
+  'preferred_language',
+  'okay_voicemail',
+  'okay_sms',
+  'lead_source',
+  'received_at',
+  'service_interest',
+  'primary_concern',
+  'inquiry_summary',
+  'initial_lead_status',
+  'assigned_owner_id',
+  'referrer_name',
+  'referrer_role',
+  'referrer_organization',
+  'referrer_phone',
+  'patient_referral_consent',
+  'diagnosis_status',
+  'current_provider_status',
+  'medication_trial_status',
+  'psychotherapy_status',
+  'previous_tms',
+  'insurance_status',
+  'implant_flag',
+  'neurological_flag',
+  'clinical_handoff_note',
+  'internal_note',
 ] as const;
+
+export const IMPORT_FIELD_LABELS: Readonly<
+  Record<(typeof IMPORT_CANONICAL_FIELDS)[number], string>
+> = {
+  first_name: 'Legal first name',
+  last_name: 'Legal last name',
+  date_of_birth: 'Date of birth',
+  phone: 'Mobile phone',
+  whatsapp_number: 'WhatsApp number',
+  email: 'Email',
+  contact_method: 'Preferred contact method',
+  best_contact_time: 'Best time to contact',
+  preferred_language: 'Preferred language',
+  okay_voicemail: 'Voicemail permission',
+  okay_sms: 'Care-related SMS consent',
+  lead_source: 'Lead source',
+  received_at: 'Received on',
+  service_interest: 'Service interest',
+  primary_concern: 'Primary concern',
+  inquiry_summary: 'Inquiry summary',
+  initial_lead_status: 'Initial intake status',
+  assigned_owner_id: 'Assigned owner ID',
+  referrer_name: 'Referring provider / contact',
+  referrer_role: 'Referrer role',
+  referrer_organization: 'Referrer organization',
+  referrer_phone: 'Referrer phone',
+  patient_referral_consent: 'Patient referral consent',
+  diagnosis_status: 'Diagnosis status',
+  current_provider_status: 'Current mental health provider',
+  medication_trial_status: 'Prior medication trials',
+  psychotherapy_status: 'Prior psychotherapy',
+  previous_tms: 'Previous TMS',
+  insurance_status: 'Insurance status',
+  implant_flag: 'Metal or implanted device concern',
+  neurological_flag: 'Seizure / neurological history',
+  clinical_handoff_note: 'Clinical handoff note',
+  internal_note: 'Internal routing note',
+};

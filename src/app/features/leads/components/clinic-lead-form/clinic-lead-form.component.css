@@ -1,0 +1,176 @@
+.clinic-section-marker {
+  display: inline-grid;
+  flex: 0 0 2rem;
+  width: 2rem;
+  height: 2rem;
+  place-items: center;
+  border-radius: 50%;
+  color: #fff;
+  background: #356b4b;
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.clinic-consent-group,
+.clinic-assignment-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.8rem 1.25rem;
+  padding: 0.85rem;
+  border: 1px solid #dbe4d8;
+  border-radius: 0.65rem;
+  background: #f8faf6;
+}
+
+.clinic-radio-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+  margin: 0;
+  padding: 0.85rem;
+  border: 1px solid #dbe4d8;
+  border-radius: 0.65rem;
+  background: #f8faf6;
+}
+
+.clinic-radio-group legend {
+  width: 100%;
+  margin-bottom: 0.15rem;
+  color: #294434;
+  font-weight: 700;
+}
+
+.clinic-radio-group label {
+  display: inline-flex;
+  align-items: center;
+  flex-direction: row;
+  gap: 0.45rem;
+}
+
+.clinic-radio-group input {
+  width: 1rem;
+  min-height: 1rem;
+}
+
+.clinic-assignment-confirm > label {
+  flex: 1 1 18rem;
+}
+
+.clinic-lead-form .clinic-check {
+  display: flex;
+  align-items: center;
+  flex-direction: row;
+  gap: 0.55rem;
+}
+
+.clinic-lead-form .clinic-check input {
+  width: 1rem;
+  min-height: 1rem;
+}
+
+.clinic-consent-group > small {
+  flex-basis: 100%;
+  color: #657268;
+}
+
+.clinic-subsection {
+  margin-top: 1.25rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid #e4e9e1;
+}
+
+.clinic-subsection h3 {
+  margin: 0 0 1rem;
+  color: #294434;
+}
+
+.clinic-historical-routing,
+.clinic-create-success dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.clinic-historical-routing div,
+.clinic-create-success dl div {
+  padding: 0.75rem;
+  border: 1px solid #dbe4d8;
+  border-radius: 0.65rem;
+  background: #f8faf6;
+}
+
+.clinic-historical-routing dt,
+.clinic-create-success dt {
+  color: #657268;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.clinic-historical-routing dd,
+.clinic-create-success dd {
+  margin: 0.25rem 0 0;
+  color: #294434;
+  font-weight: 700;
+}
+
+.clinic-create-success {
+  display: grid;
+  gap: 1rem;
+  margin-bottom: 1rem;
+  padding: 1.25rem;
+  border: 1px solid #a9cdb5;
+  border-radius: 0.85rem;
+  background: #f1faf3;
+}
+
+.clinic-create-success h2,
+.clinic-create-success p {
+  margin: 0;
+}
+
+.clinic-review-flags {
+  padding: 0;
+}
+
+.clinic-review-flags summary {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 1.15rem 1.25rem;
+  cursor: pointer;
+  list-style: none;
+}
+
+.clinic-review-flags summary::-webkit-details-marker {
+  display: none;
+}
+
+.clinic-review-flags summary span:last-child {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.clinic-review-flags summary small {
+  color: #68746b;
+  font-weight: 400;
+}
+
+.clinic-review-flags[open] summary {
+  border-bottom: 1px solid #e4e9e1;
+}
+
+@media (max-width: 700px) {
+  .clinic-consent-group,
+  .clinic-assignment-confirm {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .clinic-historical-routing,
+  .clinic-create-success dl {
+    grid-template-columns: 1fr;
+  }
+}

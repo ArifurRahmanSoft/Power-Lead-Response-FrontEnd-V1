@@ -23,9 +23,12 @@ describe('lead country compatibility', () => {
   });
 
   it('matches the current backend template and mapping fields', () => {
-    expect(IMPORT_CANONICAL_FIELDS).toContain('service_requested');
-    expect(IMPORT_CANONICAL_FIELDS).toContain('whatsapp_number');
-    expect(IMPORT_CANONICAL_FIELDS).toContain('priority');
-    expect(IMPORT_CANONICAL_FIELDS).not.toContain('consent_evidence' as never);
+    expect(IMPORT_CANONICAL_FIELDS).toHaveLength(33);
+    expect(IMPORT_CANONICAL_FIELDS).toContain('service_interest');
+    expect(IMPORT_CANONICAL_FIELDS).toContain('assigned_owner_id');
+    expect(IMPORT_CANONICAL_FIELDS).not.toContain('safety_flag' as never);
+    expect(IMPORT_CANONICAL_FIELDS).not.toContain('next_action' as never);
+    expect(IMPORT_CANONICAL_FIELDS).not.toContain('follow_up_due' as never);
+    expect(IMPORT_CANONICAL_FIELDS).not.toContain('service_requested' as never);
   });
 });

@@ -1,0 +1,546 @@
+:host {
+  display: block;
+}
+
+.communication-page {
+  display: grid;
+  gap: 1rem;
+}
+
+.communication-header {
+  margin-bottom: 0;
+}
+
+.communication-filters {
+  display: grid;
+  grid-template-columns: minmax(15rem, 1.5fr) repeat(5, minmax(9rem, 1fr));
+  gap: 0.8rem;
+  align-items: start;
+  padding: 1rem;
+  border: 1px solid #d6e1d7;
+  border-radius: 0.9rem;
+  background: linear-gradient(145deg, #fff 0%, #fbfdf9 100%);
+  box-shadow: 0 10px 30px rgb(37 67 52 / 7%);
+}
+
+.communication-filter-heading {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: 0.9rem;
+  border-bottom: 1px solid #e5ebe3;
+}
+
+.communication-filter-heading h2 {
+  margin: 0.15rem 0 0.25rem;
+  color: #244438;
+  font-size: 1.05rem;
+}
+
+.communication-filter-heading p:not(.eyebrow) {
+  margin: 0;
+  color: #718078;
+  font-size: 0.73rem;
+}
+
+.communication-filter-actions,
+.communication-alert-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.communication-filters label {
+  display: grid;
+  gap: 0.35rem;
+  color: #354a3f;
+  font-size: 0.72rem;
+  font-weight: 750;
+}
+
+.communication-filters input,
+.communication-filters select {
+  width: 100%;
+  min-height: 2.65rem;
+  padding: 0.62rem 0.72rem;
+  border: 1px solid #d0dacf;
+  border-radius: 0.55rem;
+  outline: none;
+  color: #1f3429;
+  background: #fff;
+  font: inherit;
+  font-weight: 450;
+}
+
+.communication-filters input:focus,
+.communication-filters select:focus {
+  border-color: #397864;
+  box-shadow: 0 0 0 3px rgb(57 120 100 / 12%);
+}
+
+.filter-error,
+.filter-options-error {
+  color: #913b35;
+  font-size: 0.66rem;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.filter-options-error {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.communication-helper {
+  margin: 0;
+  padding: 0.72rem 0.85rem;
+  border-left: 3px solid #5d8f78;
+  border-radius: 0.45rem;
+  color: #3d5b4e;
+  background: #eef5ed;
+  font-size: 0.74rem;
+  line-height: 1.5;
+}
+
+.communication-alert {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid #e7c6c1;
+  border-radius: 0.75rem;
+  color: #813b35;
+  background: #fff6f4;
+}
+
+.communication-alert strong,
+.communication-alert p {
+  display: block;
+  margin: 0;
+}
+
+.communication-alert p {
+  margin-top: 0.2rem;
+  font-size: 0.74rem;
+  line-height: 1.45;
+}
+
+.communication-results {
+  overflow: hidden;
+  border: 1px solid #dce4d9;
+  border-radius: 0.9rem;
+  background: #fff;
+}
+
+.communication-state {
+  padding: 3rem 1rem;
+  color: #6e7b73;
+  text-align: center;
+}
+
+.communication-state strong {
+  display: block;
+  color: #30483c;
+}
+
+.communication-state p {
+  margin: 0.35rem 0 0;
+  font-size: 0.76rem;
+}
+
+.communication-table-wrap {
+  overflow-x: auto;
+}
+
+.communication-table-wrap table {
+  width: 100%;
+  min-width: 83rem;
+  border-collapse: collapse;
+}
+
+.communication-table-wrap th,
+.communication-table-wrap td {
+  padding: 0.82rem 0.75rem;
+  border-bottom: 1px solid #e8ede6;
+  color: #344b3f;
+  font-size: 0.7rem;
+  line-height: 1.4;
+  text-align: left;
+  vertical-align: top;
+}
+
+.communication-table-wrap th {
+  color: #6d7971;
+  background: #f8faf6;
+  font-size: 0.61rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.communication-table-wrap tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.communication-table-wrap td > strong,
+.communication-table-wrap td > small,
+.communication-lead-link,
+.communication-card small {
+  display: block;
+}
+
+.communication-table-wrap td > small,
+.communication-card small {
+  margin-top: 0.18rem;
+  color: #738078;
+  font-size: 0.62rem;
+}
+
+.communication-lead-link {
+  color: #245e4b;
+  font-size: 0.78rem;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.communication-lead-link:hover {
+  text-decoration: underline;
+}
+
+.communication-contact-lines {
+  display: grid;
+  gap: 0.08rem;
+  margin-top: 0.45rem;
+  color: #66766d;
+  font-size: 0.61rem;
+  overflow-wrap: anywhere;
+}
+
+.muted-value {
+  color: #849087;
+}
+
+.communication-history-button,
+.communication-card header button {
+  padding: 0.35rem 0.48rem;
+  border: 0;
+  color: #2f6653;
+  background: transparent;
+  font: inherit;
+  font-size: 0.68rem;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.communication-mobile-list {
+  display: none;
+}
+
+.communication-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.8rem 1rem;
+  border-top: 1px solid #e8ede6;
+  color: #68766d;
+  font-size: 0.69rem;
+}
+
+.communication-pagination div {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.communication-pagination button {
+  padding: 0.42rem 0.68rem;
+  border: 1px solid #d2dbcf;
+  border-radius: 0.5rem;
+  color: #395347;
+  background: #fff;
+  font: inherit;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.communication-history-backdrop {
+  z-index: 40;
+  justify-items: end;
+  padding: 0;
+}
+
+.communication-history-panel {
+  width: min(100%, 45rem);
+  height: 100%;
+  max-height: 100vh;
+  max-height: 100dvh;
+  overflow-y: auto;
+  padding: 1.25rem;
+  border-radius: 1rem 0 0 1rem;
+}
+
+.communication-history-panel:focus {
+  outline: none;
+}
+
+.communication-history-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid #e3eae1;
+}
+
+.communication-history-header h2,
+.communication-history-header p {
+  margin: 0;
+}
+
+.communication-history-header h2 {
+  margin-top: 0.2rem;
+  color: #263b30;
+  font:
+    400 1.65rem Georgia,
+    serif;
+}
+
+.communication-history-header p:not(.eyebrow) {
+  margin-top: 0.25rem;
+  color: #6d7971;
+  font-size: 0.7rem;
+}
+
+.communication-close {
+  display: grid;
+  width: 2.25rem;
+  height: 2.25rem;
+  flex: 0 0 auto;
+  border: 0;
+  border-radius: 50%;
+  color: #4d6056;
+  background: #eef2ed;
+  font-size: 1.25rem;
+  cursor: pointer;
+  place-items: center;
+}
+
+.history-state {
+  padding: 3rem 1rem;
+  color: #6e7b73;
+  text-align: center;
+}
+
+.history-state strong {
+  display: block;
+  color: #30483c;
+}
+
+.history-state p {
+  margin: 0.35rem 0 0.8rem;
+}
+
+.history-error {
+  color: #843832;
+}
+
+.communication-history-list {
+  display: grid;
+  gap: 0.75rem;
+  margin: 1rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.communication-history-list > li {
+  padding: 0.9rem;
+  border: 1px solid #dce5da;
+  border-radius: 0.7rem;
+  background: #fbfcfa;
+}
+
+.communication-history-list > li > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.communication-history-list header strong,
+.communication-history-list header small,
+.communication-history-list header span {
+  display: block;
+}
+
+.communication-history-list header strong {
+  color: #29483a;
+  font-size: 0.8rem;
+}
+
+.communication-history-list header small,
+.communication-history-list header span {
+  margin-top: 0.15rem;
+  color: #6e7b73;
+  font-size: 0.64rem;
+}
+
+.communication-history-list dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+  margin: 0.75rem 0 0;
+}
+
+.communication-history-list dl > div {
+  padding: 0.55rem 0.65rem;
+  border-radius: 0.5rem;
+  background: #eef3ed;
+}
+
+.communication-history-list dt {
+  color: #6c796f;
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.communication-history-list dd {
+  margin: 0.15rem 0 0;
+  color: #30483c;
+  font-size: 0.7rem;
+}
+
+.history-remarks {
+  margin: 0.75rem 0 0;
+  color: #425149;
+  font-size: 0.72rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.history-references {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.history-references li {
+  max-width: 100%;
+  padding: 0.28rem 0.42rem;
+  border-radius: 0.4rem;
+  color: #526359;
+  background: #edf1ec;
+  font-size: 0.6rem;
+  overflow-wrap: anywhere;
+}
+
+.history-pagination {
+  padding-right: 0;
+  padding-left: 0;
+}
+
+@media (max-width: 1120px) {
+  .communication-filters {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .communication-filters {
+    grid-template-columns: 1fr;
+  }
+
+  .communication-filter-heading,
+  .communication-alert {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .communication-filter-actions > *,
+  .communication-alert-actions > * {
+    flex: 1;
+  }
+
+  .communication-table-wrap {
+    display: none;
+  }
+
+  .communication-mobile-list {
+    display: grid;
+    gap: 0.75rem;
+    padding: 0.75rem;
+  }
+
+  .communication-card {
+    padding: 0.85rem;
+    border: 1px solid #dce5da;
+    border-radius: 0.72rem;
+    background: #fbfcfa;
+  }
+
+  .communication-card > header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding-bottom: 0.7rem;
+    border-bottom: 1px solid #e4ebe2;
+  }
+
+  .communication-card-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.65rem;
+    margin-top: 0.7rem;
+  }
+
+  .communication-card-grid > div {
+    min-width: 0;
+  }
+
+  .communication-card-grid span,
+  .communication-card-grid strong {
+    display: block;
+  }
+
+  .communication-card-grid span {
+    color: #748078;
+    font-size: 0.59rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .communication-card-grid strong {
+    margin-top: 0.18rem;
+    color: #30483c;
+    font-size: 0.69rem;
+    overflow-wrap: anywhere;
+  }
+
+  .communication-pagination {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .communication-history-panel {
+    border-radius: 0;
+  }
+}
+
+@media (max-width: 480px) {
+  .communication-card-grid,
+  .communication-history-list dl {
+    grid-template-columns: 1fr;
+  }
+}

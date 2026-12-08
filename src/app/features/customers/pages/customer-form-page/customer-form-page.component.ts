@@ -59,16 +59,16 @@ export class CustomerFormPageComponent implements PendingChangesAware {
   }
 
   protected finish(saved: Customer): void {
-    void this.router.navigate(['/customers', saved.id], { queryParams: { saved: '1' } });
+    void this.router.navigate(['/patients', saved.id], { queryParams: { saved: '1' } });
   }
 
   protected cancel(): void {
-    void this.router.navigate(this.customerId ? ['/customers', this.customerId] : ['/customers']);
+    void this.router.navigate(this.customerId ? ['/patients', this.customerId] : ['/patients']);
   }
 
   protected sourceLabel(customer: Customer): string {
-    if (customer.source_type === 'direct') return 'Direct';
-    if (customer.source_type === 'lead') return 'Lead';
-    return 'Unknown';
+    if (customer.source_type === 'direct') return 'Direct entry';
+    if (customer.source_type === 'lead') return 'Lead conversion';
+    return 'Not recorded';
   }
 }

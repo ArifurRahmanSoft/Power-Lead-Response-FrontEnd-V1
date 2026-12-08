@@ -4,12 +4,16 @@
       >← Back to {{ editing ? 'lead' : 'leads' }}</a
     >
     <p class="eyebrow">Lead management</p>
-    <h1>{{ editing ? 'Edit lead' : 'Create lead' }}</h1>
+    <h1>
+      {{ editing ? (clinicMode() ? 'Edit clinic intake' : 'Edit lead') : 'Create clinic lead' }}
+    </h1>
     <p>
       {{
         editing
-          ? 'Update contact and company information. Lifecycle status changes are managed on the lead detail page.'
-          : 'Add a lead manually. Creating a lead does not schedule or authorize customer messaging.'
+          ? clinicMode()
+            ? 'Update clinic intake without changing the CRM lifecycle status.'
+            : 'Update this historical lead using its existing editor. Lifecycle status changes are managed on the detail page.'
+          : 'Add a clinic Lead manually and optionally create one follow-up or record one appointment. No communication or eligibility decision is created.'
       }}
     </p>
   </div>
@@ -30,5 +34,16 @@
     <button class="secondary-button" type="button" (click)="loadLead()">Try again</button>
   </div>
 } @else if (!editing || lead()) {
-  <app-lead-form [lead]="lead()" (saved)="finish($event)" (cancelled)="cancel()" />
+  @if (clinicDetectionWarning()) {
+    <p class="lead-alert" role="alert">{{ clinicDetectionWarning() }}</p>
+  }
+  @if (clinicMode()) {
+    <app-clinic-lead-form
+      [clinicLead]="clinicLead()"
+      (saved)="finishClinic($event)"
+      (cancelled)="cancelClinic()"
+    />
+  } @else {
+    <app-lead-form [lead]="lead()" (saved)="finish($event)" (cancelled)="cancel()" />
+  }
 }

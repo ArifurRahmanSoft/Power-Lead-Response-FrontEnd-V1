@@ -21,6 +21,8 @@ export const PERMISSIONS = {
   auditsRead: 'audits.read',
   auditsManage: 'audits.manage',
   dashboardRead: 'dashboard.read',
+  reportsView: 'reports.view',
+  reportsExport: 'reports.export',
   integrationsUse: 'integrations.use',
   overviewView: 'overview.view',
   leadsView: 'leads.view',
@@ -70,8 +72,17 @@ export const PERMISSIONS = {
   mailTemplatesView: 'mail.templates.view',
   mailTemplatesManage: 'mail.templates.manage',
   mailTemplatesApprove: 'mail.templates.approve',
+  mailReceiversView: 'mail.receivers.view',
+  mailReceiversManage: 'mail.receivers.manage',
+  mailInboxView: 'mail.inbox.view',
+  mailInboxReply: 'mail.inbox.reply',
+  mailInboxSync: 'mail.inbox.sync',
   messagesView: 'messages.view',
   messagesSend: 'messages.send',
+  servicesView: 'services.view',
+  servicesCreate: 'services.create',
+  servicesUpdate: 'services.update',
+  servicesDelete: 'services.delete',
 } as const;
 
 export type PermissionKey = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -113,6 +124,7 @@ export interface SelectedWorkspace {
   id: string;
   name: string;
   slug: string;
+  timezone?: string | null;
 }
 
 export interface WorkspaceChoice extends SelectedWorkspace {

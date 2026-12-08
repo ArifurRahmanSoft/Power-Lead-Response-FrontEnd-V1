@@ -2,7 +2,7 @@
   <div class="lead-alert" role="alert">
     <span>{{ message() }}</span>
     @if (duplicateCustomerId(); as customerId) {
-      <a [routerLink]="['/customers', customerId]">View existing customer</a>
+      <a [routerLink]="['/patients', customerId]">View existing Patient</a>
     }
     @if (stale()) {
       <span>Reload this page to review the latest version before trying again.</span>
@@ -21,7 +21,7 @@
       </span>
       <span class="lead-section-heading">
         <h2>Contact Information</h2>
-        <p>Core customer details. Required fields are marked with an asterisk.</p>
+        <p>Core Patient identity details. Required fields are marked with an asterisk.</p>
       </span>
     </div>
     <div class="lead-section-body">
@@ -316,7 +316,7 @@
       </span>
       <span class="lead-section-heading">
         <h2>Internal Handling</h2>
-        <p>Assignment, customer-service consent, and internal notes.</p>
+        <p>Assignment, Patient-service consent, and internal notes.</p>
       </span>
     </div>
     <div class="lead-section-body">
@@ -379,7 +379,7 @@
   @if (!canSaveCustomer()) {
     <p class="save-permission-note" id="customer-save-permission-note" role="note">
       <span aria-hidden="true">i</span>
-      Your role can review this form but cannot save customer changes.
+      Your role can review this form but cannot save Patient changes.
     </p>
   }
 
@@ -393,7 +393,7 @@
       [disabled]="saving() || !canSaveCustomer()"
       [attr.aria-describedby]="!canSaveCustomer() ? 'customer-save-permission-note' : null"
     >
-      {{ saving() ? 'Saving…' : customer() ? 'Save changes' : 'Create customer' }}
+      {{ saving() ? 'Saving…' : customer() ? 'Save changes' : 'Create Patient' }}
     </button>
   </div>
 </form>

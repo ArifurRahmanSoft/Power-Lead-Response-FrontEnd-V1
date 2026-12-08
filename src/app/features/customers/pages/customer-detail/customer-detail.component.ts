@@ -2,9 +2,9 @@ import { DatePipe } from '@angular/common';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { EMPTY, Observable, expand, finalize, map, reduce } from 'rxjs';
+import { EMPTY, Observable, expand, finalize, forkJoin, map, reduce } from 'rxjs';
 
-import { CustomerDetail } from '../../models/customer.models';
+import { CustomerDetail, PatientDetail, PatientOriginType } from '../../models/customer.models';
 import { CustomersService } from '../../services/customers.service';
 import { catalogLabel } from '../../../leads/models/lead-catalogs';
 import { LeadActivity } from '../../../leads/models/lead.models';
@@ -20,6 +20,7 @@ import {
 import { OutboundMessagesService } from '../../../mail/services/outbound-messages.service';
 import { outboundHistoryErrorMessage } from '../../../mail/outbound-message-errors';
 import { emailConsentDenialIssue } from '../../../mail/email-consent';
+import { safeInternalReturnUrl } from '../../../../core/utils/return-url';
 
 @Component({
   selector: 'app-customer-detail',
@@ -36,6 +37,7 @@ export class CustomerDetailComponent {
 
   protected readonly permissions = PERMISSIONS;
   protected readonly customer = signal<CustomerDetail | null>(null);
+  protected readonly patient = signal<PatientDetail | null>(null);
   protected readonly loading = signal(true);
   protected readonly errorMessage = signal('');
   protected readonly permissionDenied = signal(false);
@@ -56,17 +58,16 @@ export class CustomerDetailComponent {
     }
     return issues;
   });
-  protected readonly isLeadDerived = computed(() => {
-    const current = this.customer();
-    return current?.source_type === 'lead';
-  });
-  protected readonly sourceLabel = computed(() => {
-    const source = this.customer()?.source_type;
-    if (source === 'direct') return 'Direct';
-    if (source === 'lead') return 'Lead';
-    return 'Unknown';
-  });
+  protected readonly sourceLabel = computed(() =>
+    this.originLabel(this.patient()?.origin.type || 'unknown'),
+  );
   private readonly customerId = this.route.snapshot.paramMap.get('id') || '';
+  protected readonly returnUrl = this.patientReturnUrl(
+    this.route.snapshot.queryParamMap?.get('returnUrl') ?? null,
+  );
+  protected readonly returnLabel = this.returnUrl.startsWith('/leads/all')
+    ? 'Back to All Leads'
+    : 'Back to Patients';
 
   constructor() {
     this.load();
@@ -76,23 +77,44 @@ export class CustomerDetailComponent {
     this.loading.set(true);
     this.errorMessage.set('');
     this.permissionDenied.set(false);
-    this.customers
-      .get(this.customerId)
+    const workspaceId = this.workspaceId();
+    forkJoin({
+      customer: this.customers.get(this.customerId),
+      patient: this.customers.getPatient(this.customerId),
+    })
       .pipe(
         finalize(() => this.loading.set(false)),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
-        next: ({ data }) => {
-          this.customer.set(data);
+        next: ({ customer, patient }) => {
+          if (workspaceId !== this.workspaceId()) return;
+          this.customer.set(customer.data);
+          this.patient.set(patient.data);
           if (this.auth.hasPermission(PERMISSIONS.mailView)) this.loadOutboundMessages();
         },
         error: (error: unknown) => {
+          if (workspaceId !== this.workspaceId()) return;
           const details = leadErrorDetails(error, 'Unable to load this customer.');
           this.permissionDenied.set(details.forbidden);
           this.errorMessage.set(details.message);
         },
       });
+  }
+
+  protected originLabel(type: PatientOriginType): string {
+    const labels: Record<PatientOriginType, string> = {
+      direct: 'Direct entry',
+      lead: 'Lead conversion',
+      mixed: 'Direct entry + Lead conversion',
+      unknown: 'Not recorded',
+    };
+    return labels[type];
+  }
+
+  private patientReturnUrl(value: string | null): string {
+    const safe = safeInternalReturnUrl(value);
+    return safe === '/leads/all' || safe?.startsWith('/leads/all?') ? safe : '/patients';
   }
 
   protected handleOutboundMessage(message: OutboundMessage): void {
@@ -206,5 +228,9 @@ export class CustomerDetailComponent {
   private actorName(userId: string | null): string {
     if (!userId) return 'System';
     return this.auth.user()?.id === userId ? this.auth.user()?.name || userId : userId;
+  }
+
+  private workspaceId(): string {
+    return this.auth.selectedWorkspace?.()?.id || '';
   }
 }

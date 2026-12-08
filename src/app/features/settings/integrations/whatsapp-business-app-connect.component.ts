@@ -94,6 +94,24 @@ interface OnboardingDiagnostics {
   connect_complete_reached: boolean;
   status_checks: number;
   error_code: string | null;
+  app_id_present: boolean;
+  configuration_id_present: boolean;
+  sdk_initialized: boolean;
+  sdk_app_id_matches_initiation: boolean;
+  sdk_graph_api_version_matches_initiation: boolean;
+  graph_api_version: string | null;
+  graph_api_version_format_valid: boolean;
+  response_type_matches: boolean;
+  override_default_response_type_matches: boolean;
+  extras_is_object: boolean;
+  feature_type_present: boolean;
+  feature_type_matches: boolean;
+  session_info_version_present: boolean;
+  session_info_version_matches: boolean;
+  embedded_signup_version_present: boolean;
+  embedded_signup_version: string | null;
+  embedded_signup_version_format_valid: boolean;
+  launch_contract_valid: boolean;
 }
 
 const ALLOWED_META_MESSAGE_ORIGINS = new Set([
@@ -166,6 +184,24 @@ export class WhatsAppBusinessAppConnectComponent implements OnInit, OnDestroy {
     connect_complete_reached: false,
     status_checks: 0,
     error_code: null,
+    app_id_present: false,
+    configuration_id_present: false,
+    sdk_initialized: false,
+    sdk_app_id_matches_initiation: false,
+    sdk_graph_api_version_matches_initiation: false,
+    graph_api_version: null,
+    graph_api_version_format_valid: false,
+    response_type_matches: false,
+    override_default_response_type_matches: false,
+    extras_is_object: false,
+    feature_type_present: false,
+    feature_type_matches: false,
+    session_info_version_present: false,
+    session_info_version_matches: false,
+    embedded_signup_version_present: false,
+    embedded_signup_version: null,
+    embedded_signup_version_format_valid: false,
+    launch_contract_valid: false,
   });
 
   private operation: MetaWhatsAppConnectInitiation | null = null;
@@ -201,6 +237,7 @@ export class WhatsAppBusinessAppConnectComponent implements OnInit, OnDestroy {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: ({ data }) => {
+          this.patchLaunchDiagnostics(data, false);
           const validationError = this.validateInitiation(data);
           if (validationError) {
             this.failFlow(validationError);
@@ -217,7 +254,12 @@ export class WhatsAppBusinessAppConnectComponent implements OnInit, OnDestroy {
                 return;
               }
               this.phase.set('prepared');
-              this.patchDiagnostics({ stage: 'prepared' });
+              this.patchDiagnostics({
+                stage: 'prepared',
+                sdk_initialized: true,
+                sdk_app_id_matches_initiation: true,
+                sdk_graph_api_version_matches_initiation: true,
+              });
             })
             .catch((error: unknown) => {
               if (!this.destroyed && this.operation === data)
@@ -262,6 +304,9 @@ export class WhatsAppBusinessAppConnectComponent implements OnInit, OnDestroy {
       connect_complete_reached: false,
       status_checks: 0,
       error_code: null,
+      sdk_initialized: true,
+      sdk_app_id_matches_initiation: true,
+      sdk_graph_api_version_matches_initiation: true,
     });
     this.scheduleHandshakeTimeout();
 
@@ -805,6 +850,24 @@ export class WhatsAppBusinessAppConnectComponent implements OnInit, OnDestroy {
       connect_complete_reached: false,
       status_checks: 0,
       error_code: null,
+      app_id_present: false,
+      configuration_id_present: false,
+      sdk_initialized: false,
+      sdk_app_id_matches_initiation: false,
+      sdk_graph_api_version_matches_initiation: false,
+      graph_api_version: null,
+      graph_api_version_format_valid: false,
+      response_type_matches: false,
+      override_default_response_type_matches: false,
+      extras_is_object: false,
+      feature_type_present: false,
+      feature_type_matches: false,
+      session_info_version_present: false,
+      session_info_version_matches: false,
+      embedded_signup_version_present: false,
+      embedded_signup_version: null,
+      embedded_signup_version_format_valid: false,
+      launch_contract_valid: false,
     });
   }
 
@@ -918,14 +981,79 @@ export class WhatsAppBusinessAppConnectComponent implements OnInit, OnDestroy {
     if (data.launch_mode !== 'facebook_js_sdk') missing.push('data.launch_mode=facebook_js_sdk');
     if (!this.stringValue(data.app_id)) missing.push('data.app_id');
     if (!this.stringValue(data.configuration_id)) missing.push('data.configuration_id');
-    if (!this.stringValue(data.graph_api_version)) missing.push('data.graph_api_version');
+    if (!this.apiVersion(data.graph_api_version))
+      missing.push('data.graph_api_version=<Graph API version>');
     if (data.response_type !== 'code') missing.push('data.response_type=code');
     if (data.override_default_response_type !== true)
       missing.push('data.override_default_response_type=true');
-    if (!this.isRecord(data.extras)) missing.push('data.extras');
+    if (!this.isRecord(data.extras)) {
+      missing.push('data.extras');
+    } else {
+      if (data.extras['featureType'] !== 'whatsapp_business_app_onboarding')
+        missing.push('data.extras.featureType=whatsapp_business_app_onboarding');
+      if (data.extras['sessionInfoVersion'] !== '3')
+        missing.push('data.extras.sessionInfoVersion=3');
+      if (!this.embeddedSignupVersion(data.extras['version']))
+        missing.push('data.extras.version=<Embedded Signup version>');
+    }
     return missing.length
       ? `Cannot launch Facebook signup because the initiate response is missing or invalid: ${missing.join(', ')}.`
       : '';
+  }
+
+  private patchLaunchDiagnostics(
+    data: MetaWhatsAppConnectInitiation,
+    sdkInitialized: boolean,
+  ): void {
+    const extras = this.isRecord(data?.extras) ? data.extras : null;
+    const featureType = extras?.['featureType'];
+    const sessionInfoVersion = extras?.['sessionInfoVersion'];
+    const embeddedSignupVersion = this.embeddedSignupVersion(extras?.['version']);
+    const graphApiVersion = this.apiVersion(data?.graph_api_version);
+    const appIdPresent = Boolean(this.stringValue(data?.app_id));
+    const configurationIdPresent = Boolean(this.stringValue(data?.configuration_id));
+    const launchContractValid =
+      appIdPresent &&
+      configurationIdPresent &&
+      graphApiVersion !== null &&
+      data?.response_type === 'code' &&
+      data?.override_default_response_type === true &&
+      featureType === 'whatsapp_business_app_onboarding' &&
+      sessionInfoVersion === '3' &&
+      embeddedSignupVersion !== null;
+
+    this.patchDiagnostics({
+      app_id_present: appIdPresent,
+      configuration_id_present: configurationIdPresent,
+      sdk_initialized: sdkInitialized,
+      sdk_app_id_matches_initiation: sdkInitialized,
+      sdk_graph_api_version_matches_initiation: sdkInitialized,
+      graph_api_version: graphApiVersion,
+      graph_api_version_format_valid: graphApiVersion !== null,
+      response_type_matches: data?.response_type === 'code',
+      override_default_response_type_matches: data?.override_default_response_type === true,
+      extras_is_object: extras !== null,
+      feature_type_present: featureType !== undefined,
+      feature_type_matches: featureType === 'whatsapp_business_app_onboarding',
+      session_info_version_present: sessionInfoVersion !== undefined,
+      session_info_version_matches: sessionInfoVersion === '3',
+      embedded_signup_version_present: extras?.['version'] !== undefined,
+      embedded_signup_version: embeddedSignupVersion,
+      embedded_signup_version_format_valid: embeddedSignupVersion !== null,
+      launch_contract_valid: launchContractValid,
+    });
+  }
+
+  private apiVersion(value: unknown): string | null {
+    if (typeof value !== 'string') return null;
+    const normalized = value.trim();
+    return /^v\d+(?:\.\d+)?$/.test(normalized) ? normalized : null;
+  }
+
+  private embeddedSignupVersion(value: unknown): string | null {
+    if (typeof value !== 'string') return null;
+    const normalized = value.trim();
+    return /^v\d+(?:-[a-z0-9]+(?:-[a-z0-9]+)*)?$/.test(normalized) ? normalized : null;
   }
 
   private readinessContractErrors(value: unknown): string[] {

@@ -110,7 +110,7 @@ describe('LeadImportComponent', () => {
     expect(service.downloadImportTemplate).not.toHaveBeenCalled();
   });
 
-  it('shows clinic-v3 mapping fields and legacy compatibility guidance', () => {
+  it('shows clinic-v4 mapping fields and v1/v2/v3 compatibility guidance', () => {
     const fixture = TestBed.createComponent(LeadImportComponent);
     fixture.detectChanges();
     const component = fixture.componentInstance as any;
@@ -123,6 +123,7 @@ describe('LeadImportComponent', () => {
     expect(component.canonicalFields.indexOf('whatsapp_number')).toBe(
       component.canonicalFields.indexOf('phone') + 1,
     );
+    expect(fixture.nativeElement.textContent).toContain('clinic-v4');
     expect(fixture.nativeElement.textContent).toContain('clinic-v3');
     expect(fixture.nativeElement.textContent).toContain('clinic-v2');
     expect(fixture.nativeElement.textContent).toContain('clinic-v1');
@@ -130,6 +131,10 @@ describe('LeadImportComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('full international number');
     expect(fixture.nativeElement.textContent).toContain('Old general workbooks');
     expect(fixture.nativeElement.textContent).toContain('Email is required only');
+    expect(fixture.nativeElement.textContent).toContain('WhatsApp number is required only');
+    expect(fixture.nativeElement.textContent).toContain(
+      'a number by itself does not select that preference',
+    );
     expect(fixture.nativeElement.textContent).toContain('timezone-aware ISO 8601');
     expect(fixture.nativeElement.textContent).toContain('Formulas are not accepted');
     expect(fixture.nativeElement.textContent).toContain('does not update existing records');
@@ -199,6 +204,38 @@ describe('LeadImportComponent', () => {
     );
 
     expect(component.message()).toBe('Workbook references changed');
+  });
+
+  it('displays backend preview and commit detail.errors validation entries', async () => {
+    const fixture = TestBed.createComponent(LeadImportComponent);
+    const component = fixture.componentInstance as any;
+    const validationError = (message: string) =>
+      new HttpErrorResponse({
+        status: 422,
+        error: {
+          detail: {
+            message,
+            errors: [
+              {
+                loc: ['body', 'whatsapp_number'],
+                msg: 'Value error, required when contact method is WhatsApp.',
+              },
+            ],
+          },
+        },
+      });
+
+    await component.setError(validationError('Preview rejected.'), 'fallback', 'preview');
+    expect(component.message()).toContain('Preview rejected.');
+    expect(component.message()).toContain(
+      'WhatsApp number: required when contact method is WhatsApp.',
+    );
+
+    await component.setError(validationError('Commit rejected.'), 'fallback', 'commit');
+    expect(component.message()).toContain('Commit rejected.');
+    expect(component.message()).toContain(
+      'WhatsApp number: required when contact method is WhatsApp.',
+    );
   });
 
   it('renders actual counts, original row numbers, errors, warnings, and normalized detail', () => {

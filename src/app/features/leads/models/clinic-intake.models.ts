@@ -1,6 +1,6 @@
 import { PendingTaskDisposition } from './lead.models';
 
-export type ClinicContactMethod = 'phone_call' | 'text_message' | 'email';
+export type ClinicContactMethod = 'phone_call' | 'text_message' | 'email' | 'whatsapp';
 export type ClinicImmediateActionType = 'none' | 'follow_up' | 'appointment';
 export type ClinicFollowUpPriority = 'low' | 'normal' | 'high' | 'urgent';
 

@@ -4,7 +4,7 @@
     <p class="eyebrow">Clinic bulk operation</p>
     <h1>Import clinic Leads from Excel</h1>
     <p>
-      Upload a clinic-v3 workbook, review server validation, then explicitly import eligible rows.
+      Upload a clinic-v4 workbook, review server validation, then explicitly import eligible rows.
     </p>
   </div>
   <button
@@ -32,14 +32,15 @@
       Download a fresh clinic template. Old general workbooks missing clinic columns are rejected.
     </li>
     <li>
-      The current backend template is clinic-v3. Existing clinic-v1 and clinic-v2 workbooks remain
-      supported; their legacy routing columns are retained only as Lead history and never create an
-      action. The clinic-v1 Preferred name column is ignored.
+      The current backend template is clinic-v4. Existing clinic-v1, clinic-v2, and clinic-v3
+      workbooks remain supported; their legacy routing columns are retained only as Lead history
+      and never create an action. The clinic-v1 Preferred name column is ignored.
     </li>
     <li>
       Required: legal first and last name, date of birth, mobile, contact method, lead source,
       received on, service interest, primary concern, initial intake status, and assigned owner ID.
-      Email is required only when contact method is email.
+      Email is required only when contact method is email. WhatsApp number is required only when
+      contact method is WhatsApp; a number by itself does not select that preference.
     </li>
     <li>
       Lookup values accept exact labels or stable codes. Services accept active workspace service
@@ -50,8 +51,9 @@
       cell. Received on requires timezone-aware ISO 8601 text.
     </li>
     <li>
-      Keep Mobile phone, optional WhatsApp number, owner ID, and timestamp cells formatted as Text.
-      WhatsApp must use a full international number such as +14155552671. Formulas are not accepted.
+      Keep Mobile phone, WhatsApp number, owner ID, and timestamp cells formatted as Text. Mobile
+      and WhatsApp remain independent. WhatsApp must use a full international number such as
+      +14155552671. Formulas are not accepted.
       Blank consent does not grant consent.
     </li>
     <li>
@@ -98,7 +100,9 @@
         [disabled]="!canCreateImport()"
         (change)="chooseFile($event)"
       />
-      <span>{{ file()?.name || 'Choose a clinic-v3, clinic-v2 or clinic-v1 .xlsx workbook' }}</span>
+      <span>{{
+        file()?.name || 'Choose a clinic-v4, clinic-v3, clinic-v2 or clinic-v1 .xlsx workbook'
+      }}</span>
       <small>
         @if (file(); as selected) {
           {{ (selected.size / 1024 / 1024).toFixed(2) }} MB

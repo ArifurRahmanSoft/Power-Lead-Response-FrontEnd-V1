@@ -403,6 +403,7 @@ export class LeadVoiceInputComponent implements OnInit, OnDestroy {
         { value: 'phone_call', label: 'Phone call' },
         { value: 'text_message', label: 'Text message' },
         { value: 'email', label: 'Email' },
+        { value: 'whatsapp', label: 'WhatsApp' },
       ];
     }
     if (field.name === 'service_interest_id') {

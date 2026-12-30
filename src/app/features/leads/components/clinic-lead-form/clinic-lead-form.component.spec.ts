@@ -427,6 +427,60 @@ describe('ClinicLeadFormComponent', () => {
     expect(api.create.mock.calls[1][0].phone).toBe('+14155552671');
   });
 
+  it('allows retry when a related scheduling field changes after a server validation error', () => {
+    permissions.add(PERMISSIONS.leadsUpdate);
+    api.create
+      .mockReturnValueOnce(
+        throwError(
+          () =>
+            new HttpErrorResponse({
+              status: 422,
+              error: {
+                detail: [
+                  {
+                    loc: ['body', 'immediate_action', 'follow_up', 'due_at'],
+                    msg: 'Value error, choose a future follow-up time',
+                  },
+                ],
+              },
+            }),
+        ),
+      )
+      .mockReturnValueOnce(new Subject<never>());
+    createFixture();
+    const component = fixture.componentInstance as any;
+    fillRequired(component);
+    component.form.patchValue({
+      immediate_action_type: 'follow_up',
+      scheduling_timezone: 'Asia/Dhaka',
+      follow_up_date: '2026-11-27',
+      follow_up_time: '14:30',
+      follow_up_assigned_user_id: OWNER,
+      follow_up_purpose: 'Call patient',
+    });
+
+    component.submit();
+    expect(component.form.controls.follow_up_date.hasError('server')).toBe(true);
+
+    component.form.controls.follow_up_time.setValue('15:30');
+    component.submit();
+
+    expect(component.form.controls.follow_up_date.hasError('server')).toBe(false);
+    expect(api.create).toHaveBeenCalledTimes(2);
+    expect(api.create.mock.calls[1][0].immediate_action.due_at).toBe('2026-11-27T15:30:00+06:00');
+  });
+
+  it('keeps appointment duration limits when conditional validators are refreshed', () => {
+    permissions.add(PERMISSIONS.leadsUpdate);
+    createFixture();
+    const component = fixture.componentInstance as any;
+
+    component.form.controls.immediate_action_type.setValue('appointment');
+    component.form.controls.appointment_duration_minutes.setValue(1);
+
+    expect(component.form.controls.appointment_duration_minutes.hasError('min')).toBe(true);
+  });
+
   it('maps top-level action summary fields and labels an idempotent replay as recovery', () => {
     permissions.add(PERMISSIONS.leadsUpdate);
     api.create.mockReturnValue(
@@ -498,6 +552,35 @@ describe('ClinicLeadFormComponent', () => {
     expect(api.get).toHaveBeenCalledWith('lead-id');
   });
 
+  it('prefills and patches the nested response preference with the top-level request contract', () => {
+    const record = clinicLead();
+    record.intake.contact_method = 'whatsapp';
+    api.update.mockReturnValue(of({ success: true, data: record }));
+    createFixture(record);
+    const component = fixture.componentInstance as any;
+
+    expect(component.form.controls.contact_method.value).toBe('whatsapp');
+    expect(component.form.controls.whatsapp_number.value).toBe('+14155552671');
+    expect(component.form.controls.whatsapp_number.hasError('required')).toBe(false);
+    const selected = fixture.nativeElement.querySelector(
+      'input[type="radio"][value="whatsapp"]',
+    ) as HTMLInputElement;
+    expect(selected.checked).toBe(true);
+
+    component.form.controls.whatsapp_number.setValue('');
+    expect(component.form.controls.whatsapp_number.hasError('required')).toBe(true);
+    component.form.controls.contact_method.setValue('phone_call');
+    expect(component.form.controls.whatsapp_number.value).toBe('');
+    expect(component.form.controls.whatsapp_number.hasError('required')).toBe(false);
+    component.submit();
+
+    expect(api.update).toHaveBeenCalledWith('lead-id', {
+      row_version: 7,
+      whatsapp_number: null,
+      contact_method: 'phone_call',
+    });
+  });
+
   it('requires email only for email contact and rejects a future date of birth', () => {
     createFixture();
     const form = (fixture.componentInstance as any).form;
@@ -511,6 +594,52 @@ describe('ClinicLeadFormComponent', () => {
 
     form.controls.contact_method.setValue('phone_call');
     expect(form.controls.email.hasError('required')).toBe(false);
+  });
+
+  it('renders WhatsApp as a preferred method and updates required validation without clearing data', () => {
+    createFixture();
+    const component = fixture.componentInstance as any;
+    const form = component.form;
+    const methods = Array.from(
+      fixture.nativeElement.querySelectorAll(
+        'input[type="radio"][formControlName="contact_method"]',
+      ) as NodeListOf<HTMLInputElement>,
+      (input) => input.value,
+    );
+
+    expect(methods).toEqual(['phone_call', 'text_message', 'email', 'whatsapp']);
+    form.controls.whatsapp_number.setValue('+442079460018');
+    form.controls.contact_method.setValue('whatsapp');
+    expect(form.controls.whatsapp_number.hasError('required')).toBe(false);
+
+    form.controls.whatsapp_number.setValue('');
+    form.controls.whatsapp_number.markAsTouched();
+    expect(form.controls.whatsapp_number.hasError('required')).toBe(true);
+    expect(component.fieldError('whatsapp_number')).toContain('required');
+
+    form.controls.whatsapp_number.setValue('+442079460018');
+    form.controls.contact_method.setValue('phone_call');
+    expect(form.controls.whatsapp_number.value).toBe('+442079460018');
+    expect(form.controls.whatsapp_number.hasError('required')).toBe(false);
+  });
+
+  it('creates with exact top-level WhatsApp preference fields', () => {
+    api.create.mockReturnValue(new Subject<never>());
+    createFixture();
+    const component = fixture.componentInstance as any;
+    fillRequired(component);
+    component.form.patchValue({
+      contact_method: 'whatsapp',
+      whatsapp_number: '+442079460018',
+    });
+
+    component.submit();
+
+    expect(api.create).toHaveBeenCalledTimes(1);
+    const payload = api.create.mock.calls[0][0];
+    expect(payload.contact_method).toBe('whatsapp');
+    expect(payload.whatsapp_number).toBe('+442079460018');
+    expect(payload).not.toHaveProperty('intake');
   });
 
   it('sends reassignment metadata only when the owner intentionally changes', () => {
@@ -743,7 +872,7 @@ describe('ClinicLeadFormComponent', () => {
     );
   });
 
-  it('keeps WhatsApp optional, resets it, and exposes backend field errors', () => {
+  it('keeps WhatsApp optional for other methods, resets it, and exposes backend field errors', () => {
     createFixture(clinicLead());
     const component = fixture.componentInstance as any;
 
@@ -768,6 +897,36 @@ describe('ClinicLeadFormComponent', () => {
     fixture.detectChanges();
 
     expect(component.fieldError('whatsapp_number')).toContain('international number');
+    expect(component.form.controls.whatsapp_number.touched).toBe(true);
+  });
+
+  it('maps detail.errors entries to contact method and WhatsApp controls', () => {
+    createFixture();
+    const component = fixture.componentInstance as any;
+
+    component.handleError(
+      new HttpErrorResponse({
+        status: 422,
+        error: {
+          detail: {
+            message: 'Review preferred contact details.',
+            errors: [
+              { field: 'contact_method', message: 'Choose a supported contact method.' },
+              {
+                loc: ['body', 'whatsapp_number'],
+                msg: 'Value error, enter a full international WhatsApp number.',
+              },
+            ],
+          },
+        },
+      }),
+    );
+
+    expect(component.fieldError('contact_method')).toBe('Choose a supported contact method.');
+    expect(component.fieldError('whatsapp_number')).toBe(
+      'enter a full international WhatsApp number.',
+    );
+    expect(component.form.controls.contact_method.touched).toBe(true);
     expect(component.form.controls.whatsapp_number.touched).toBe(true);
   });
 

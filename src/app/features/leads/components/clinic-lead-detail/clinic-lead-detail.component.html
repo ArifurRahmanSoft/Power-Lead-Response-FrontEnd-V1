@@ -36,15 +36,7 @@
       </div>
       <div>
         <dt>Contact method</dt>
-        <dd>
-          {{
-            clinic.intake.contact_method === 'phone_call'
-              ? 'Phone call'
-              : clinic.intake.contact_method === 'text_message'
-                ? 'Text message'
-                : 'Email'
-          }}
-        </dd>
+        <dd>{{ contactMethodLabel(clinic.intake.contact_method) }}</dd>
       </div>
       <div>
         <dt>Phone</dt>

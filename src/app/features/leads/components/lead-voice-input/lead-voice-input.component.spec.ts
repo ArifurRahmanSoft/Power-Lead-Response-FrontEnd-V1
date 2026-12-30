@@ -358,6 +358,7 @@ describe('LeadVoiceInputComponent review', () => {
       phone: '+14155552671',
       whatsapp_number: '+14155552671',
     });
+    expect(applied).not.toHaveProperty('contact_method');
 
     component.loadClinicReview({
       mode: 'clinic',
@@ -370,6 +371,43 @@ describe('LeadVoiceInputComponent review', () => {
     });
     component.requestApply();
     expect(applied).toEqual({ phone: '+442079460018' });
+  });
+
+  it('reviews and applies an explicit WhatsApp preferred contact method', () => {
+    const fixture = TestBed.createComponent(LeadVoiceInputComponent);
+    fixture.componentRef.setInput('mode', 'clinic');
+    fixture.detectChanges();
+    const component = fixture.componentInstance as any;
+    let applied: ClinicVoiceApplyValues | undefined;
+    component.applyClinicDraft.subscribe((value: ClinicVoiceApplyValues) => (applied = value));
+
+    component.loadClinicReview({
+      mode: 'clinic',
+      transcript: 'Please contact me by WhatsApp at +442079460018.',
+      extracted_fields: clinicDraft({
+        whatsapp_number: '+442079460018',
+        contact_method: 'whatsapp',
+      }),
+      unresolved_issues: [],
+      field_provenance: [],
+      confirmation_required: [],
+      review_warnings: [],
+    });
+
+    expect(
+      component
+        .clinicFieldOptions({
+          name: 'contact_method',
+          label: 'Preferred contact method',
+          kind: 'select',
+        })
+        .map((option: { value: string }) => option.value),
+    ).toEqual(['phone_call', 'text_message', 'email', 'whatsapp']);
+    component.requestApply();
+    expect(applied).toEqual({
+      whatsapp_number: '+442079460018',
+      contact_method: 'whatsapp',
+    });
   });
 
   it('renders a field-specific clinic WhatsApp extraction issue without blocking other fields', () => {

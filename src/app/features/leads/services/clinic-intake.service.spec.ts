@@ -45,7 +45,7 @@ describe('ClinicIntakeService', () => {
       phone: '+12025550125',
       whatsapp_number: '+14155552671',
       date_of_birth: '1990-05-10',
-      contact_method: 'phone_call',
+      contact_method: 'whatsapp',
       best_contact_time_id: null,
       preferred_language_id: null,
       okay_voicemail: false,
@@ -81,9 +81,19 @@ describe('ClinicIntakeService', () => {
     expect(createRequest.request.body).toEqual(create);
     expect(createRequest.request.headers.get('Idempotency-Key')).toBe('clinic-request-123');
 
-    service.update('lead-id', { row_version: 7, whatsapp_number: null }).subscribe();
+    service
+      .update('lead-id', {
+        row_version: 7,
+        contact_method: 'whatsapp',
+        whatsapp_number: '+442079460018',
+      })
+      .subscribe();
     const update = http.expectOne(`${API_CONFIG.baseUrl}/leads/lead-id/clinic-intake`);
     expect(update.request.method).toBe('PATCH');
-    expect(update.request.body).toEqual({ row_version: 7, whatsapp_number: null });
+    expect(update.request.body).toEqual({
+      row_version: 7,
+      contact_method: 'whatsapp',
+      whatsapp_number: '+442079460018',
+    });
   });
 });

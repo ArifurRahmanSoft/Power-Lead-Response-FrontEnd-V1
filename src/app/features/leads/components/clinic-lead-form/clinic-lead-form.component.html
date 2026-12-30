@@ -229,6 +229,9 @@
           </label>
           <label>
             WhatsApp number
+            @if (form.controls.contact_method.value === 'whatsapp') {
+              <span class="required-indicator" aria-hidden="true">*</span>
+            }
             <input
               type="tel"
               formControlName="whatsapp_number"
@@ -236,9 +239,12 @@
               autocomplete="tel"
               placeholder="+14155552671"
               aria-describedby="clinic-whatsapp-help"
+              [required]="form.controls.contact_method.value === 'whatsapp'"
+              [attr.aria-required]="form.controls.contact_method.value === 'whatsapp'"
             />
             <small id="clinic-whatsapp-help"
-              >Optional. Use a full international number beginning with +.</small
+              >Use a full international number beginning with +. Required only when WhatsApp is the
+              preferred contact method.</small
             >
             @if (fieldError('whatsapp_number')) {
               <small class="field-error">{{ fieldError('whatsapp_number') }}</small>
@@ -276,6 +282,13 @@
             <label
               ><input type="radio" formControlName="contact_method" value="email" /> Email</label
             >
+            <label
+              ><input type="radio" formControlName="contact_method" value="whatsapp" />
+              WhatsApp</label
+            >
+            @if (fieldError('contact_method')) {
+              <small class="field-error">{{ fieldError('contact_method') }}</small>
+            }
           </fieldset>
           <label>
             Best contact time

@@ -200,7 +200,7 @@ export class LeadImportComponent {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
-        next: (response) => this.saveResponse(response, 'lead-import-template.xlsx'),
+        next: (response) => this.saveResponse(response, 'clinic-v4-template.xlsx'),
         error: (error: unknown) =>
           void this.setError(error, 'Unable to download the template.', 'download'),
       });
@@ -415,7 +415,11 @@ export class LeadImportComponent {
         return;
       }
     }
-    const detail = leadErrorDetails(normalized, fallback).message;
+    const details = leadErrorDetails(normalized, fallback);
+    const validation = Object.entries(details.fieldErrors)
+      .map(([field, message]) => `${this.fieldLabel(field)}: ${message}`)
+      .join(' ');
+    const detail = validation ? `${details.message} ${validation}` : details.message;
     if (operation === 'preview' && /missing required clinic columns|template/i.test(detail)) {
       this.message.set(
         `${detail} Old general workbooks are not accepted; download a fresh clinic template.`,

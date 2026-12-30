@@ -406,7 +406,7 @@ export class ClinicLeadFormComponent implements OnInit, OnChanges {
       this.form.controls.scheduling_timezone.setValue(timezone, { emitEvent: false });
     });
     this.form.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
-      this.serverFieldErrors.set({});
+      this.clearServerFieldErrors();
       this.conflictReview.set('');
       this.duplicateLead.set(null);
     });
@@ -1026,6 +1026,12 @@ export class ClinicLeadFormComponent implements OnInit, OnChanges {
   }
 
   private syncConditionalValidators(): void {
+    const whatsapp = this.form.controls.whatsapp_number;
+    whatsapp.setValidators([
+      ...(this.form.controls.contact_method.value === 'whatsapp' ? [Validators.required] : []),
+      Validators.maxLength(32),
+    ]);
+    whatsapp.updateValueAndValidity({ emitEvent: false });
     const email = this.form.controls.email;
     email.setValidators([
       ...(this.form.controls.contact_method.value === 'email' ? [Validators.required] : []),
@@ -1079,7 +1085,6 @@ export class ClinicLeadFormComponent implements OnInit, OnChanges {
     const appointmentControls = [
       this.form.controls.appointment_date,
       this.form.controls.appointment_time,
-      this.form.controls.appointment_duration_minutes,
       this.form.controls.appointment_service_id,
       this.form.controls.appointment_responsible_user_id,
     ];
@@ -1087,6 +1092,12 @@ export class ClinicLeadFormComponent implements OnInit, OnChanges {
       control.setValidators(type === 'appointment' ? required : []);
       control.updateValueAndValidity({ emitEvent: false });
     }
+    this.form.controls.appointment_duration_minutes.setValidators([
+      ...(type === 'appointment' ? required : []),
+      Validators.min(5),
+      Validators.max(1440),
+    ]);
+    this.form.controls.appointment_duration_minutes.updateValueAndValidity({ emitEvent: false });
     this.form.controls.appointment_remarks.setValidators([Validators.maxLength(10000)]);
     this.form.controls.appointment_remarks.updateValueAndValidity({ emitEvent: false });
   }
@@ -1211,7 +1222,12 @@ export class ClinicLeadFormComponent implements OnInit, OnChanges {
     if (typeof value === 'boolean') return value ? 'Yes' : 'No';
     if (field === 'contact_method') {
       return (
-        { phone_call: 'Phone call', text_message: 'Text message', email: 'Email' }[String(value)] ||
+        {
+          phone_call: 'Phone call',
+          text_message: 'Text message',
+          email: 'Email',
+          whatsapp: 'WhatsApp',
+        }[String(value)] ||
         String(value)
       );
     }
@@ -1496,6 +1512,15 @@ export class ClinicLeadFormComponent implements OnInit, OnChanges {
       control.markAsTouched();
     }
     this.serverFieldErrors.set(fieldErrors);
+  }
+
+  private clearServerFieldErrors(): void {
+    if (!Object.keys(this.serverFieldErrors()).length) return;
+    this.serverFieldErrors.set({});
+    for (const control of Object.values(this.form.controls)) {
+      if (!control.hasError('server')) continue;
+      control.updateValueAndValidity({ emitEvent: false });
+    }
   }
 
   private clearSchedulingDisambiguation(): void {

@@ -13,6 +13,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { finalize } from 'rxjs';
 
 import {
+  ClinicContactMethod,
   ClinicLead,
   ClinicLookupSelection,
   ClinicServiceSelection,
@@ -70,6 +71,15 @@ export class ClinicLeadDetailComponent implements OnChanges {
 
   protected yesNo(value: boolean): string {
     return value ? 'Yes' : 'No';
+  }
+
+  protected contactMethodLabel(value: ClinicContactMethod): string {
+    return {
+      phone_call: 'Phone call',
+      text_message: 'Text message',
+      email: 'Email',
+      whatsapp: 'WhatsApp',
+    }[value];
   }
 
   protected selectionLabel(

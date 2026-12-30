@@ -55,7 +55,6 @@
         <thead>
           <tr>
             <th>Patient</th>
-            <th>Identifier</th>
             <th>Contact</th>
             <th class="customer-source-column">Origin</th>
             <th>Conversion</th>
@@ -67,7 +66,6 @@
           @for (patient of items(); track patient.id) {
             <tr>
               <td><strong>{{ patient.name }}</strong></td>
-              <td><span class="cell-secondary">{{ patient.display_identifier }}</span></td>
               <td>
                 @if (patient.phone) { <span>{{ patient.phone }}</span> }
                 @if (patient.whatsapp_number) { <small class="cell-secondary">WhatsApp: {{ patient.whatsapp_number }}</small> }
